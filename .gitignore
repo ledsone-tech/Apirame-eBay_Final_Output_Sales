@@ -1,0 +1,33 @@
+# ---- secrets and local tooling -------------------------------------------
+# .env.local holds the Vercel OIDC token; .vercel holds the project link.
+.env
+.env.*
+.vercel/
+__pycache__/
+*.pyc
+
+# ---- generated on every run by run_refresh.py ----------------------------
+# The dashboard and its data payloads are rebuilt from the database each run
+# (14 MB + 29 MB, changing daily). Tracking them would bloat history and they
+# can always be reproduced by the pipeline, which is the source of truth.
+04_HTML_Report/eBay_Final_Output_Sales_September_2026.html
+04_HTML_Report/data/
+08_Vercel_Deploy/public/
+
+# Validator output: JSON summaries, screenshots and reconciliation dumps,
+# rewritten by every validation pass.
+06_Validation/reports/
+06_Validation/price_recon/out/
+
+# Run logs. The scheduled task definition IS tracked - it is configuration.
+logs/*
+!logs/scheduled_task.xml
+
+# ---- bulky history and raw source pulls ----------------------------------
+# Dated dashboard snapshots (217 MB) and raw PH/price pulls (78 MB). Kept on
+# disk as evidence; the markdown notes in 05_Evidence are tracked, the blobs
+# are not.
+07_Archive/
+05_Evidence/ph_mapping/source/
+05_Evidence/price_sources/
+05_Evidence/exports/

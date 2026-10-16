@@ -1,0 +1,332 @@
+== 03_SQL/extract_ph.py
+PHs=30 ids=3219 multi_ph=0 status={'MATCH': 2736, 'Sheet only': 483, 'DB only': 385} omc_copy_identical=True
+PHs with zero eBay IDs: ['Akalika', 'Dilakshiga', 'Nithushana', 'preethi', 'Ramsika', 'thanusha', 'Thojika']
+   exit 0 in 20s
+== 03_SQL/extract.py
+rows=19011 listings=14912 skus_rows=6534 -> C:\Users\LED 222\eBay_Final_Output_Sales\04_HTML_Report\data\dataset.json
+{'order_rows': 7231, 'listing_order_rows': 3049, 'traffic_rows': 23218, 'ad_rows': 21549, 'segment_rows': 2839}
+   exit 0 in 21s
+== 06_Validation/validate_data.py
+checks=358 failed=0
+{
+ "LY": {
+  "source_listing_orders": 6199,
+  "report_listing_orders": 6199,
+  "source_distinct_orders": 6074,
+  "source_views": 242059.0,
+  "report_views": 242059.0
+ },
+ "TY": {
+  "source_listing_orders": 4507,
+  "report_listing_orders": 4507,
+  "source_distinct_orders": 4419,
+  "source_views": 190810.0,
+  "report_views": 190810.0
+ }
+}
+   exit 0 in 7s
+== 03_SQL/extract_daily.py
+daily_detail: 14764 listings, 1 Sep -> 2026-10-08 (38 days), traffic to 2026-10-07; Sep day totals == monthly extract; not yet Completed on 2026-10-08: {'Hold': 14, 'Inprogress': 2, 'New': 93}
+   exit 0 in 24s
+== 03_SQL/extract_prices.py
+snapshot 2026-10-09: BOS healthy=334 (feed rows 641, published 2026-10-08T22:36:21.372Z); BLOS ledsone: rows=1808 api_priced=732 priced=889; BLOS electricalsone: rows=1808 api_priced=732 priced=889; BLOS sunsone: rows=0 api_priced=0 priced=0; BLOS ledsonede: rows=1808 api_priced=732 priced=889; BLOS huettenlampen: rows=1808 api_priced=732 priced=889; BLOS electricalsone-de: rows=1808 api_priced=732 priced=889
+   exit 0 in 50s
+== 03_SQL/extract_listing_prices.py
+listing prices: 76468 of 78728 eBay ID x SKU rows priced; 12 ended listing, 60 conflicting duplicates (blank); synced 2026-10-09 03:01:37
+   exit 0 in 6s
+== 04_HTML_Report/build.py
+wrote C:\Users\LED 222\eBay_Final_Output_Sales\04_HTML_Report\eBay_Final_Output_Sales_September_2026.html (12.57 MB, 14912 eBay IDs)
+   exit 0 in 3s
+== 06_Validation/validate_html.py
+PASS file exists and opens in Chromium
+PASS header = the 19 Final OutPut Sales columns in workbook order (no LY/TY Price)
+PASS filters = PH, Category, Account, Segment + eBay ID/SKU search (Date From / Date To sit in the September Comparison Table card)
+PASS Account options = 'All accounts' + 6 workbook accounts in order
+PASS Segment options = 'All segments' + every segment present
+PASS default view = All PHs, all accounts, all segments (every PH-owned ID)
+PASS pager: First/Prev/Page x of y/Next/Last + rows per page
+PASS rows rendered across all pages (All PHs + Unassigned) = every eBay ID in scope (14,912)
+PASS all 14,912 rows match independent recompute (19 columns, Std/Adv separately, tooltips, SKU source, segments)
+PASS no empty / undefined / NaN / Infinity / null cell on any page
+PASS 'Not live in Sep 2025' shown on exactly the 2,574 listings created after Sep 2025 with no LY data
+PASS SKU shown for every ID that has one in any source (only 3,962 have none anywhere)
+PASS Σ displayed rows reconcile to source SQL for all 21 account x marketplace (Sales, Orders, Views, Impressions, every ad metric per strategy)
+PASS every source account x marketplace has rows on the page
+PASS all 30 account header totals (LY/TY Sales; All PHs and Unassigned) correct
+PASS Segment filter: each option shows exactly its IDs; multi-segment IDs keep all labels; header totals follow the filter
+PASS Account filter: each account shows exactly its IDs; 'All accounts' = all 6
+PASS Account + Segment combined; ad values still shown under filter
+PASS search: eBay ID, SKU, partial/case-insensitive, listing SKU, combined with Account; no-match message; clear button
+PASS no sort arrows / sort handlers on headers (removed per user)
+PASS 390px: page itself has no horizontal scroll (table scrolls in its box)
+PASS no JS errors / console errors
+
+22/22 passed
+   exit 0 in 47s
+== 06_Validation/validate_ph.py
+PASS 30 PHs in the DB PH table (staff.ph_categories) = dropdown list
+PASS every Sheet PH name resolves to one of the 30 DB PHs
+PASS ph_map.json == Sheet mapping re-derived from raw evidence
+PASS no blank PH / blank or malformed eBay ID in the mapping
+PASS order_management_copy PH tables identical to ledsone staff tables
+PASS All PHs and Unassigned are disjoint and together = every eBay ID in the report
+PASS PH options = All PHs + 30 exact DB PH names + Unassigned
+PASS default PH = All PHs
+PASS PH 'All PHs': 3,170 expected IDs == shown; rows, header totals and KPIs reconcile
+PASS PH 'Abinayaa': 100 expected IDs == shown; rows, header totals and KPIs reconcile
+PASS PH 'Akalika': 0 expected IDs == shown; rows, header totals and KPIs reconcile
+PASS PH 'Akanila': 24 expected IDs == shown; rows, header totals and KPIs reconcile
+PASS PH 'Arudchelvi': 151 expected IDs == shown; rows, header totals and KPIs reconcile
+PASS PH 'Dilakshiga': 0 expected IDs == shown; rows, header totals and KPIs reconcile
+PASS PH 'Dilani': 250 expected IDs == shown; rows, header totals and KPIs reconcile
+PASS PH 'Illakkiya': 267 expected IDs == shown; rows, header totals and KPIs reconcile
+PASS PH 'Jasmini': 224 expected IDs == shown; rows, header totals and KPIs reconcile
+PASS PH 'Jathisha': 42 expected IDs == shown; rows, header totals and KPIs reconcile
+PASS PH 'Jubista': 60 expected IDs == shown; rows, header totals and KPIs reconcile
+PASS PH 'mothajini': 66 expected IDs == shown; rows, header totals and KPIs reconcile
+PASS PH 'Nithushana': 0 expected IDs == shown; rows, header totals and KPIs reconcile
+PASS PH 'paulr': 236 expected IDs == shown; rows, header totals and KPIs reconcile
+PASS PH 'prasath': 180 expected IDs == shown; rows, header totals and KPIs reconcile
+PASS PH 'preethi': 0 expected IDs == shown; rows, header totals and KPIs reconcile
+PASS PH 'Ramsika': 0 expected IDs == shown; rows, header totals and KPIs reconcile
+PASS PH 'Renuha': 92 expected IDs == shown; rows, header totals and KPIs reconcile
+PASS PH 'Saranya': 76 expected IDs == shown; rows, header totals and KPIs reconcile
+PASS PH 'Sarbavi': 42 expected IDs == shown; rows, header totals and KPIs reconcile
+PASS PH 'Shanthini': 56 expected IDs == shown; rows, header totals and KPIs reconcile
+PASS PH 'shimee': 367 expected IDs == shown; rows, header totals and KPIs reconcile
+PASS PH 'thanusha': 0 expected IDs == shown; rows, header totals and KPIs reconcile
+PASS PH 'Tharshana': 54 expected IDs == shown; rows, header totals and KPIs reconcile
+PASS PH 'Tharsiga(nelli)': 90 expected IDs == shown; rows, header totals and KPIs reconcile
+PASS PH 'Tharsika(jaffna)': 160 expected IDs == shown; rows, header totals and KPIs reconcile
+PASS PH 'Theepana': 76 expected IDs == shown; rows, header totals and KPIs reconcile
+PASS PH 'Thojika': 0 expected IDs == shown; rows, header totals and KPIs reconcile
+PASS PH 'thuwaraga': 277 expected IDs == shown; rows, header totals and KPIs reconcile
+PASS PH 'utharsika': 184 expected IDs == shown; rows, header totals and KPIs reconcile
+PASS PH 'Vaishnavi': 96 expected IDs == shown; rows, header totals and KPIs reconcile
+PASS PH 'Unassigned': 11,742 expected IDs == shown; rows, header totals and KPIs reconcile
+PASS PH x Account / Segment / Search combinations (18 cases) return exactly the expected IDs; another PH's ID is not found under 'shimee'; a 2-PH ID is found under both
+PASS no JS errors / console errors
+PASS Σ per-PH ID counts (3,170) = All PHs (3,170) + extra listings for IDs with 2+ PHs
+
+43/43 passed
+   exit 0 in 63s
+== 06_Validation/validate_price_tab.py
+PASS price snapshots exist; latest has raw source evidence
+PASS BLOS screen RECOMMENDED PRICE == API recommended_price for every SKU the API prices
+PASS BOS feed ok, required fields present
+PASS snapshot BOS values == raw feed (net_healthy_gbp, ASSIGNED)
+PASS snapshot BLOS values == raw BLOS screen / API evidence
+PASS BLOS API accessible now (login + ledsone channel)
+PASS BLOS password not present in HTML, template, scripts, snapshots, reports or evidence
+PASS no duplicate eBay ID + SKU rows (expected)
+PASS expected non-'Oct order' rows == the main dashboard's eBay ID x SKU pairs (nothing lost, nothing added)
+PASS 'Oct order' rows (1,021) = exactly the eBay ID x SKUs with Completed orders only on the October days (daily_detail.json)
+PASS PVC sheet fill file == re-derived from the saved sheet evidence (2026-10-09)
+PASS PVC sheet price used on every ledsone row of a sheet SKU (authoritative over BLOS), never on any other channel
+PASS BLOS must_reach_gbp == PVC sheet balance price for every sheet SKU BLOS prices on ledsone / electricalsone
+PASS PVC sheet balance price used only where BLOS has no must_reach_gbp on its channel
+PASS no LY/TY Price blank where the SKU has Completed units
+PASS Utharsika: every SKU BLOS prices in its channel shows that Recommended Price
+PASS no '+' combo outside Lampshade / Wall plug gets a BOS price
+PASS Lampshade / Wall plug combos sit only on IDs in those Sheet categories
+INFO main-table identity check skipped: extract 2026-10-09T10:30:45 is newer than baseline 2026-10-02T13:39:11
+PASS LY/TY Price shown for exactly the eBay ID x SKU pairs with Completed units (grain B)
+PASS exact-decimal rounding: 164624648612 / ENC6040 LY = 340.02 / 12 = 28.335 -> 28.34
+PASS every SKU row with its own Completed units has a sales record (no lost orders)
+PASS main table no longer shows LY Price / TY Price
+PASS new tab opens; main tab hidden
+PASS sales calendar (type=date) inside the Price & SKU card, 1 Sep 2026 -> 2026-10-08, default the whole period, October mentioned
+PASS tab columns are exactly the required columns (+ Current eBay Listing Price after This Year Price)
+PASS controls: PH, Category, Price snapshot From/To, Search eBay ID, Search SKU + Download Excel + Clear Filters
+PASS PH options identical to the main PH filter
+PASS date options = stored snapshots only
+PASS All PHs + Unassigned: every row shown once and matches the recompute (82,680 rows, 7 columns)
+PASS eBay ID shown only on the first SKU row of each ID (and at the top of a page)
+PASS no undefined / NaN / Infinity / null rendered
+PASS page: 0 other-category combo rows with a BOS price
+PASS Utharsika: every eBay ID x SKU shows the exact BLOS Recommended Price and the source postage status (1349 rows)
+PASS eBay ID drawn once per group in one merged box, centred (rowspan = SKU rows of the group)
+PASS 'sku with Sales' shows the Sep 2026 order count (digits), never Yes/No
+PASS Sep Orders count orders, not units (rows where TY units > TY orders show the order count)
+PASS currency symbol per value (marketplace / GBP for BOS / BLOS channel currency)
+PASS eBay ID column frozen left and header frozen top while scrolled (no overlap)
+PASS PH filter: All PHs, each of 30 PHs and Unassigned show exactly their rows and IDs
+PASS PH selection syncs with the main tab
+PASS eBay ID search (partial '1645252') shows exactly the matching rows
+PASS SKU search (case-insensitive 'rpr44wh') count
+PASS no-match search shows a clear message
+PASS Category dropdown: options = every PH Sheet category + All + No category; filter counts match
+PASS Clear Filters resets PH, dates, searches, sales calendar (1 Sep 2026 -> latest order date)
+PASS sort by BOS ascending, blanks last
+PASS sort by BOS descending, blanks last
+PASS Current eBay Listing Price: 300 random eBay ID x SKU keys == direct ledsone listings.ebay_listings query (76,468 of 78,728 rows priced, synced 2026-10-09 03:01:37)
+PASS Excel download (utharsika): opens, sheet/header/freeze OK, 1,350 rows == page, values + ID-once format exact
+PASS Excel download (All PHs): opens, sheet/header/freeze OK, 20,583 rows == page, values + ID-once format exact
+PASS sales calendar 1 Oct–2026-10-08 and 16 Sep–2026-10-08: every PH-owned eBay ID x SKU row's LY/TY Price and order count == direct DB query (40,758 rows)
+PASS no JS errors / console errors
+PASS date comparison (test copy, synthetic 2nd date): changed value shows 'was', missing earlier value shows 'Not Available'
+{
+ "eBay Price rows from the PVC sheet (authoritative on ledsone)": 79,
+ "BLOS Balance Price rows from the PVC sheet (BLOS has none)": 11,
+ "rows with BLOS Balance Price": 1705,
+ "SKU rows": 78727,
+ "single SKU rows": 40286,
+ "single with BOS": 1688,
+ "combo rows": 38441,
+ "Lampshade/Wall plug combo rows": 1103,
+ "Lampshade/Wall plug combos with BOS": 322,
+ "other-category combo rows": 37338,
+ "other combos with BOS (must be 0)": 0,
+ "rows with eBay Price": 2174,
+ "rows with no BLOS channel": 25685,
+ "rows with LY Price": 3995,
+ "rows with TY Price": 3236,
+ "SKU rows with sales = Yes": 6534,
+ "IDs with no SKU": 3953,
+ "eBay Price: no BLOS channel (Electricalsone Canada)": 15,
+ "BOS: lookup SKU not in BOS feed (feed has 334 SKUs)": 39379,
+ "LY blank although LY units": 0,
+ "TY blank although TY units": 0,
+ "BOS: populated": 2010,
+ "eBay Price: no BLOS channel (Electricalsone France)": 763,
+ "BOS: N/A: combo outside Lampshade / Wall plug": 37338,
+ "eBay Price: SKU not listed in the BLOS channel": 40500,
+ "eBay Price: populated": 2095,
+ "eBay Price: listed in BLOS but BLOS shows no Recommended Price (\u2014)": 2017,
+ "eBay Price: no BLOS channel (Electricalsone US)": 1475,
+ "eBay Price: no BLOS channel (Huttenlampen Italy)": 1,
+ "eBay Price: no BLOS channel (Ledsone Canada)": 253,
+ "eBay Price: no BLOS channel (Ledsone France)": 4605,
+ "eBay Price: no BLOS channel (Ledsone Ireland)": 2,
+ "eBay Price: no BLOS channel (Ledsone Italy)": 1228,
+ "eBay Price: no BLOS channel (Ledsone Spain)": 157,
+ "eBay Price: populated from the PVC sheet (authoritative on ledsone)": 79,
+ "eBay Price: no BLOS channel (Ledsone US)": 1509,
+ "eBay Price: no BLOS channel (Sunsone France)": 396,
+ "eBay Price: no BLOS channel (Sunsone Germany)": 2826,
+ "eBay Price: BLOS channel sunsone has no rows": 8351,
+ "eBay Price: no BLOS channel (Sunsone US)": 391,
+ "eBay Price: no BLOS channel (ledsone de UK)": 9,
+ "eBay Price: no BLOS channel (ledsone uk de Germany)": 12055,
+ "Utharsika SKU rows": 1349,
+ "Utharsika rows listed in their BLOS channel": 689,
+ "Utharsika rows with BLOS Recommended Price": 180,
+ "Utharsika rows with BOS Healthy": 334,
+ "Utharsika rows with LY / TY Price": "128 / 105",
+ "unique eBay IDs": 14912,
+ "unique SKUs": 27949,
+ "eBay ID x SKU pairs with LY units / TY units": "3995 / 3236",
+ "Utharsika eBay IDs": 184,
+ "Utharsika BLOS Recommended Price populated": 180,
+ "Utharsika Postage Included": 144,
+ "Utharsika Postage Not Included": 36,
+ "Utharsika postage status unavailable": 0,
+ "Utharsika source-found but dashboard-missing BLOS price": 0
+}
+
+53/53 passed
+   exit 0 in 205s
+== 06_Validation/validate_main_daily.py
+PASS source DB for the day ranges is order_management_copy (same as extract.py / extract_daily.py)
+PASS Daily comparison (data snapshots) section removed (no card, table, checkbox, snapshot selects or wording)
+PASS Date From / Date To are native calendar inputs (type=date) from 1 Sep 2026 to the latest order date 2026-10-08 (traffic to 2026-10-07)
+PASS date controls sit inside the September Comparison Table card; no second table on the tab
+PASS default range = 1 Sep 2026 → 2026-10-08 (latest data date), header and count label show it
+PASS Price & SKU tab has no sales date-range or daily comparison controls
+PASS 1 Sep–8 Oct 2026 vs 1 Sep–8 Oct 2025: every eBay ID (14912) — table rows, Excel Sales/Orders/Views/Conversion = direct DB query for those days; column + header labels; no undefined/NaN/Infinity
+PASS 1–30 Sep 2026 vs 1–30 Sep 2025: every eBay ID (14912) — table rows, Excel Sales/Orders/Views/Conversion = monthly extract; column + header labels; no undefined/NaN/Infinity
+PASS 1–15 Sep 2026 vs 1–15 Sep 2025: every eBay ID (14912) — table rows, Excel Sales/Orders/Views/Conversion = direct DB query for those days; column + header labels; no undefined/NaN/Infinity
+PASS 16–30 Sep 2026 vs 16–30 Sep 2025: every eBay ID (14912) — table rows, Excel Sales/Orders/Views/Conversion = direct DB query for those days; column + header labels; no undefined/NaN/Infinity
+PASS 7 Sep 2026 vs 7 Sep 2025: every eBay ID (14912) — table rows, Excel Sales/Orders/Views/Conversion = direct DB query for those days; column + header labels; no undefined/NaN/Infinity
+PASS 1–8 Oct 2026 vs 1–8 Oct 2025: every eBay ID (14912) — table rows, Excel Sales/Orders/Views/Conversion = direct DB query for those days; column + header labels; no undefined/NaN/Infinity
+PASS 16 Sep–8 Oct 2026 vs 16 Sep–8 Oct 2025: every eBay ID (14912) — table rows, Excel Sales/Orders/Views/Conversion = direct DB query for those days; column + header labels; no undefined/NaN/Infinity
+PASS 8 Oct 2026 vs 8 Oct 2025: every eBay ID (14912) — table rows, Excel Sales/Orders/Views/Conversion = direct DB query for those days; column + header labels; no undefined/NaN/Infinity
+PASS 1–15 Sep + 16–30 Sep = 1–30 Sep for every eBay ID (Sales, Orders, Views, LY and TY)
+PASS 1–30 Sep + 1–8 Oct 2026 = 1 Sep–8 Oct 2026 for every eBay ID (Sales, Orders, LY and TY)
+PASS 1–30 Sep totals reconcile exactly with the September extract (dataset.json)
+PASS 1–30 Sep totals also equal a direct DB query for the whole month
+PASS 1–15 Sep with PH / Category / Account / Segment / search filters: rows and Excel values match
+PASS pagination works with a range selected (page 2, 25 rows)
+PASS invalid ranges (From > To, after the data end, before 1 Sep, empty) are blocked: error shown, table keeps the last valid range, Download disabled; a valid range recovers
+PASS back to 1–30 Sep restores the full-month table
+PASS no JS / console errors
+{
+ "1 Sep–8 Oct 2026": {
+  "eBay IDs": 14912,
+  "LY Sales": 149589.41,
+  "LY Orders": 8067,
+  "LY Views": 305978,
+  "TY Sales": 122348.79,
+  "TY Orders": 5542,
+  "TY Views": 234369
+ },
+ "1–30 Sep 2026": {
+  "eBay IDs": 14912,
+  "LY Sales": 115086.49,
+  "LY Orders": 6199,
+  "LY Views": 242059,
+  "TY Sales": 99154.23,
+  "TY Orders": 4507,
+  "TY Views": 190810
+ },
+ "1–15 Sep 2026": {
+  "eBay IDs": 14912,
+  "LY Sales": 55382.56,
+  "LY Orders": 3076,
+  "LY Views": 125631,
+  "TY Sales": 49299.27,
+  "TY Orders": 2256,
+  "TY Views": 95541
+ },
+ "16–30 Sep 2026": {
+  "eBay IDs": 14912,
+  "LY Sales": 59703.93,
+  "LY Orders": 3123,
+  "LY Views": 116428,
+  "TY Sales": 49854.96,
+  "TY Orders": 2251,
+  "TY Views": 95269
+ },
+ "7 Sep 2026": {
+  "eBay IDs": 14912,
+  "LY Sales": 3487.91,
+  "LY Orders": 190,
+  "LY Views": 7654,
+  "TY Sales": 3517.68,
+  "TY Orders": 138,
+  "TY Views": 6542
+ },
+ "1–8 Oct 2026": {
+  "eBay IDs": 14912,
+  "LY Sales": 34502.92,
+  "LY Orders": 1868,
+  "LY Views": 63919,
+  "TY Sales": 23194.56,
+  "TY Orders": 1035,
+  "TY Views": 43559
+ },
+ "16 Sep–8 Oct 2026": {
+  "eBay IDs": 14912,
+  "LY Sales": 94206.85,
+  "LY Orders": 4991,
+  "LY Views": 180347,
+  "TY Sales": 73049.52,
+  "TY Orders": 3286,
+  "TY Views": 138828
+ },
+ "8 Oct 2026": {
+  "eBay IDs": 14912,
+  "LY Sales": 3685.67,
+  "LY Orders": 204,
+  "LY Views": 0,
+  "TY Sales": 978.53,
+  "TY Orders": 35,
+  "TY Views": 0
+ }
+}
+
+23/23 passed
+   exit 0 in 111s
+refresh complete - all validations passed
+
+[exited with code 0]

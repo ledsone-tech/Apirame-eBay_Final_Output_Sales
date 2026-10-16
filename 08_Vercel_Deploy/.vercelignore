@@ -1,0 +1,6 @@
+# upload only the dashboard page and this config - nothing else in the project folder
+/*
+!/public
+!/vercel.json
+/public/*
+!/public/index.html

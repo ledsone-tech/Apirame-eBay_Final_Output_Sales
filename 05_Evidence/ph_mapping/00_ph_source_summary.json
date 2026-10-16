@@ -1,0 +1,310 @@
+{
+ "generated_at": "2026-10-16T09:14:25",
+ "sheet": {
+  "id": "1X2_ruF6uelZ0hvRwmok7mheNECt3tOJj1XOJl9dUWjk",
+  "tab": "Master Sheet Ebay 4th Cycle",
+  "id_cells": 3219,
+  "invalid_cells": 2,
+  "distinct_ids": 3219,
+  "ph_names": [
+   "Abinayaa",
+   "Akanila",
+   "Arudchelvi",
+   "Dilani",
+   "Ilakkiya",
+   "Illakiya",
+   "Jasmini",
+   "Jathisha",
+   "Jubista",
+   "Mothajini",
+   "Paulroshan",
+   "Prasath",
+   "Renuha",
+   "Saranya",
+   "Sarbavi",
+   "Shanthini",
+   "Shimee",
+   "Tharshana",
+   "Tharshika Nell",
+   "Tharsiga Jaf",
+   "Theepana",
+   "Thuwaraga",
+   "Utharsika",
+   "Vaishnavi"
+  ],
+  "duplicate_ph_id_cells": 0
+ },
+ "db": {
+  "source": "ledsone staff.ph_categories/ph_category_products (source_id=2)/users",
+  "phs": 30,
+  "phs_with_ebay_ids": 22,
+  "distinct_ids": 3098,
+  "duplicate_ph_id_rows": 149,
+  "order_management_copy_copy_identical": true
+ },
+ "alias": {
+  "Paulroshan": "paulr",
+  "Tharsiga Jaf": "Tharsika(jaffna)",
+  "Tharshika Nell": "Tharsiga(nelli)",
+  "Illakiya": "Illakkiya",
+  "Ilakkiya": "Illakkiya"
+ },
+ "status_counts": {
+  "MATCH": 2736,
+  "Sheet only": 483,
+  "DB only": 385
+ },
+ "ids": 3219,
+ "multi_ph_ids": 0,
+ "phs_with_zero_ids": [
+  "Akalika",
+  "Dilakshiga",
+  "Nithushana",
+  "preethi",
+  "Ramsika",
+  "thanusha",
+  "Thojika"
+ ],
+ "per_ph": [
+  {
+   "ph": "Abinayaa",
+   "ids": 100,
+   "sheet": 100,
+   "db": 100,
+   "match": 100,
+   "multi_ph": 0
+  },
+  {
+   "ph": "Akalika",
+   "ids": 0,
+   "sheet": 0,
+   "db": 0,
+   "match": 0,
+   "multi_ph": 0
+  },
+  {
+   "ph": "Akanila",
+   "ids": 24,
+   "sheet": 24,
+   "db": 0,
+   "match": 0,
+   "multi_ph": 0
+  },
+  {
+   "ph": "Arudchelvi",
+   "ids": 158,
+   "sheet": 158,
+   "db": 136,
+   "match": 136,
+   "multi_ph": 0
+  },
+  {
+   "ph": "Dilakshiga",
+   "ids": 0,
+   "sheet": 0,
+   "db": 0,
+   "match": 0,
+   "multi_ph": 0
+  },
+  {
+   "ph": "Dilani",
+   "ids": 250,
+   "sheet": 250,
+   "db": 250,
+   "match": 250,
+   "multi_ph": 0
+  },
+  {
+   "ph": "Illakkiya",
+   "ids": 269,
+   "sheet": 269,
+   "db": 102,
+   "match": 102,
+   "multi_ph": 0
+  },
+  {
+   "ph": "Jasmini",
+   "ids": 224,
+   "sheet": 224,
+   "db": 224,
+   "match": 224,
+   "multi_ph": 0
+  },
+  {
+   "ph": "Jathisha",
+   "ids": 42,
+   "sheet": 42,
+   "db": 0,
+   "match": 0,
+   "multi_ph": 0
+  },
+  {
+   "ph": "Jubista",
+   "ids": 60,
+   "sheet": 60,
+   "db": 59,
+   "match": 59,
+   "multi_ph": 0
+  },
+  {
+   "ph": "mothajini",
+   "ids": 68,
+   "sheet": 68,
+   "db": 68,
+   "match": 68,
+   "multi_ph": 0
+  },
+  {
+   "ph": "Nithushana",
+   "ids": 0,
+   "sheet": 0,
+   "db": 0,
+   "match": 0,
+   "multi_ph": 0
+  },
+  {
+   "ph": "paulr",
+   "ids": 242,
+   "sheet": 242,
+   "db": 242,
+   "match": 242,
+   "multi_ph": 0
+  },
+  {
+   "ph": "prasath",
+   "ids": 179,
+   "sheet": 179,
+   "db": 175,
+   "match": 175,
+   "multi_ph": 0
+  },
+  {
+   "ph": "preethi",
+   "ids": 0,
+   "sheet": 0,
+   "db": 0,
+   "match": 0,
+   "multi_ph": 0
+  },
+  {
+   "ph": "Ramsika",
+   "ids": 0,
+   "sheet": 0,
+   "db": 0,
+   "match": 0,
+   "multi_ph": 0
+  },
+  {
+   "ph": "Renuha",
+   "ids": 92,
+   "sheet": 92,
+   "db": 88,
+   "match": 88,
+   "multi_ph": 0
+  },
+  {
+   "ph": "Saranya",
+   "ids": 76,
+   "sheet": 76,
+   "db": 12,
+   "match": 12,
+   "multi_ph": 0
+  },
+  {
+   "ph": "Sarbavi",
+   "ids": 42,
+   "sheet": 42,
+   "db": 0,
+   "match": 0,
+   "multi_ph": 0
+  },
+  {
+   "ph": "Shanthini",
+   "ids": 56,
+   "sheet": 56,
+   "db": 50,
+   "match": 50,
+   "multi_ph": 0
+  },
+  {
+   "ph": "shimee",
+   "ids": 390,
+   "sheet": 390,
+   "db": 388,
+   "match": 388,
+   "multi_ph": 0
+  },
+  {
+   "ph": "thanusha",
+   "ids": 0,
+   "sheet": 0,
+   "db": 0,
+   "match": 0,
+   "multi_ph": 0
+  },
+  {
+   "ph": "Tharshana",
+   "ids": 54,
+   "sheet": 54,
+   "db": 47,
+   "match": 47,
+   "multi_ph": 0
+  },
+  {
+   "ph": "Tharsiga(nelli)",
+   "ids": 90,
+   "sheet": 90,
+   "db": 90,
+   "match": 90,
+   "multi_ph": 0
+  },
+  {
+   "ph": "Tharsika(jaffna)",
+   "ids": 160,
+   "sheet": 160,
+   "db": 160,
+   "match": 160,
+   "multi_ph": 0
+  },
+  {
+   "ph": "Theepana",
+   "ids": 76,
+   "sheet": 76,
+   "db": 76,
+   "match": 76,
+   "multi_ph": 0
+  },
+  {
+   "ph": "Thojika",
+   "ids": 0,
+   "sheet": 0,
+   "db": 0,
+   "match": 0,
+   "multi_ph": 0
+  },
+  {
+   "ph": "thuwaraga",
+   "ids": 287,
+   "sheet": 287,
+   "db": 287,
+   "match": 287,
+   "multi_ph": 0
+  },
+  {
+   "ph": "utharsika",
+   "ids": 184,
+   "sheet": 184,
+   "db": 182,
+   "match": 182,
+   "multi_ph": 0
+  },
+  {
+   "ph": "Vaishnavi",
+   "ids": 96,
+   "sheet": 96,
+   "db": 0,
+   "match": 0,
+   "multi_ph": 0
+  }
+ ]
+}
