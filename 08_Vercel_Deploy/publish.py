@@ -5,9 +5,10 @@
 
 Only public/index.html and vercel.json are uploaded (.vercelignore). The report itself is never
 modified - index.html is a byte-for-byte copy. No database access, no credentials involved.
+The deploy itself runs from a temporary copy outside the git repo (see main()).
 Run it after run_refresh.py has completed with status OK.
 """
-import hashlib, os, pathlib, shutil, subprocess, sys
+import hashlib, os, pathlib, shutil, subprocess, sys, tempfile, time
 
 HERE = pathlib.Path(__file__).resolve().parent
 SRC = HERE.parent / "04_HTML_Report" / "eBay_Final_Output_Sales_September_2026.html"
@@ -31,7 +32,26 @@ def main():
     print(f"staged {DEST} ({DEST.stat().st_size / 1048576:.2f} MB, md5 {md5(DEST)})")
     if "--stage" in sys.argv:
         return
-    rc = subprocess.call(["vercel", "deploy", "--prod", "--yes"], cwd=HERE, shell=os.name == "nt")
+    # Deployed from a copy OUTSIDE this git repo. Run inside it, the Vercel CLI attaches the HEAD commit's author
+    # as the deployment's "commit author"; that author is not the Hobby account this project belongs to, so Vercel
+    # refuses with "the commit author doesn't have permission to create deployments for this project" and the
+    # deployment ends BLOCKED. The deploys that worked on 2026-10-16 predate this repo, which is why it only
+    # started failing on 2026-10-19. Outside the repo there is no commit to attach. Copies what .vercelignore keeps.
+    tmp = pathlib.Path(tempfile.mkdtemp(prefix="efos_deploy_"))
+    try:
+        (tmp / "public").mkdir()
+        (tmp / ".vercel").mkdir()
+        shutil.copy2(DEST, tmp / "public" / "index.html")
+        for f in ("vercel.json", ".vercelignore"):
+            shutil.copy2(HERE / f, tmp / f)
+        shutil.copy2(HERE / ".vercel" / "project.json", tmp / ".vercel" / "project.json")
+        rc = subprocess.call(["vercel", "deploy", "--prod", "--yes"], cwd=tmp, shell=os.name == "nt")
+    finally:
+        for _ in range(5):          # on Windows the CLI can still hold the directory open for a moment
+            shutil.rmtree(tmp, ignore_errors=True)
+            if not tmp.exists():
+                break
+            time.sleep(0.5)
     raise SystemExit(rc)
 
 

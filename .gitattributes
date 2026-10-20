@@ -1,0 +1,47 @@
+# Line endings. The pipeline runs on Windows but every file in this repo is
+# plain text authored by editors on both platforms, so let Git normalise.
+* text=auto
+
+*.py   text diff=python
+*.sql  text
+*.md   text
+*.html text diff=html
+*.json text
+*.csv  text
+*.txt  text
+*.xml  text
+*.jsonl text
+
+*.xlsx binary
+
+# ---------------------------------------------------------------------------
+# GitHub Linguist
+#
+# This is a Python data pipeline. The classifications below describe what the
+# non-Python files actually are; no file is relabelled to change the numbers,
+# and no HTML, CSS or JavaScript that the dashboards are built from is hidden.
+#
+# What stays counted as source:
+#   04_HTML_Report/template/report_template.html   - the dashboard template
+#   10_Indirect_Sales/template/indirect_template.html
+#   11_Indirect_Sales_App/public/index.html
+# These are hand-written HTML/CSS/JS and are genuine source.
+# ---------------------------------------------------------------------------
+
+# Requirements captured from the owner's workbook: input data, not source.
+01_Requirements/**           linguist-data
+
+# Evidence folder: reconciliation dumps, data-quality profiles and mapping
+# exports written by the validators. Documentation of a run, not source.
+05_Evidence/**               linguist-documentation
+
+# Mini-AIOS is the project's requirement/handover paperwork, including the
+# read-only query pack kept as evidence of what was run.
+Mini-AIOS/**                 linguist-documentation
+
+# Run logs and the Windows Task Scheduler export are machine artefacts.
+logs/**                      linguist-generated
+*.jsonl                      linguist-generated
+
+# Ad-hoc analysis exports shipped alongside 10_Indirect_Sales.
+10_Indirect_Sales/*.csv      linguist-data

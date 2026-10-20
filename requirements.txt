@@ -1,0 +1,10 @@
+# eBay Final Output Sales - runtime dependencies
+#
+# Everything else the pipeline uses is in the Python standard library
+# (json, csv, gzip, hashlib, decimal, urllib, subprocess, winreg, ...).
+# Pinned to the versions the daily 08:00 run is currently executing on.
+
+psycopg2-binary==2.9.12   # read-only SELECTs against order_management_copy and ledsone
+openpyxl==3.1.5           # 01_Requirements/Ebay.xlsx -> 04_HTML_Report/rules.py
+playwright==1.59.0        # headless Chromium for the validators and the BOS price screen
+                          # after installing, run: python -m playwright install chromium

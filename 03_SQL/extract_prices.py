@@ -113,22 +113,42 @@ def blos_screen(user, pwd, api_rows):
                             headers={"content-type": "application/json"})
         if r.status != 200:
             raise SystemExit(f"BLOS screen login -> HTTP {r.status}")
+        # the screen was redesigned (2026-10-19): there is no longer a "SKU Price" tab and the page opens on the
+        # Calculator; the table is the view behind each channel button, so selecting site + channel below is enough
         pg.goto(LCP, wait_until="networkidle")
-        pg.get_by_text("SKU Price", exact=True).click()
-        pg.wait_for_selector("tbody tr", timeout=60000)
-        pg.get_by_text("Show Packs", exact=False).first.click()
+        def leave_calculator(ch):
+            """The redesigned screen swaps the channel buttons for a "Back" button whenever it is showing the
+            Calculator (its state on load, and after some site switches). Back returns to the channel table."""
+            for _ in range(20):
+                if pg.get_by_role("button", name=ch, exact=True).count():
+                    return
+                b = pg.get_by_role("button", name=re.compile("Back"))
+                if b.count():
+                    b.first.click()
+                    pg.wait_for_load_state("networkidle")
+                pg.wait_for_timeout(500)
+
         for site, chans in SCREEN_CHANNELS.items():
             pg.get_by_role("button", name=re.compile("^Site " + site)).click()
             pg.wait_for_load_state("networkidle"); pg.wait_for_timeout(1500)
             for ch in chans:
+                leave_calculator(ch)
                 # a stale table (previous channel) is caught below: channels price the same SKU differently and every
                 # value must equal this channel's API recommended_price
                 pg.get_by_role("button", name=ch, exact=True).click()
                 pg.wait_for_load_state("networkidle"); pg.wait_for_timeout(1500)
                 want = api_rows[ch]
+                packs = False
                 for _ in range(120):                       # wait until the table holds this channel's full row set
-                    if pg.locator("tbody tr").count() == want:
+                    n = pg.locator("tbody tr").count()
+                    if n == want:
                         break
+                    # Show Packs is reset by the redesigned screen whenever the site or channel changes, so it is
+                    # applied per channel (once): without it the table holds only the non-pack rows
+                    if not packs and 0 < n < want and pg.get_by_text("Show Packs", exact=False).count():
+                        pg.get_by_text("Show Packs", exact=False).first.click()
+                        pg.wait_for_load_state("networkidle")
+                        packs = True
                     pg.wait_for_timeout(500)
                 hd = pg.eval_on_selector_all("thead th", "e=>e.map(x=>x.innerText.trim())")
                 need = ["SKU", "PRODUCT COST (HEALTHY)", "REC PRICE (EXC POSTAGE)", "RECOMMENDED PRICE", "LIVE PRICE", "CARRIER CHARGE"]
