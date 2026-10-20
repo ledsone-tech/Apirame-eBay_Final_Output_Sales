@@ -39,9 +39,48 @@ DOWNLOADS = os.path.join(os.path.expanduser("~"), "Downloads")
 FILES = [
     ("Sponsored_Products_Purchased_product_report (3).xlsx", "purchased", "DC Voltage"),
     ("Sponsored_Products_Advertised_product_report.xlsx",    "advertised", "DC Voltage"),
+    ("Sponsored_Display_Purchased_product_report.xlsx",      "sdpurchased", "DC Voltage"),
+    ("Sponsored_Display_Advertised_product_report.xlsx",     "sdadvertised", "DC Voltage"),
     ("BusinessReport-19-10-2026 (1).csv",                    "business",  "DC Voltage"),
+    # The LEDSone Business Report was renamed in Downloads between 19 and 20 Oct 2026. Same export:
+    # it holds the same 6,067 rows this project read before (11,269 total - 5,202 DC Voltage), it
+    # overlaps the DC Voltage file on only 22 ASINs, and 50 of 50 sampled child ASINs are listed
+    # under sub_source 8 = LEDSone in listings.amazon_listings. The old name is kept so an older
+    # Downloads folder still resolves.
+    ("Led-BusinessReport-19-10-2026.csv",                    "business",  "LEDSone"),
     ("BusinessReport-19-10-2026.csv",                        "business",  "LEDSone"),
 ]
+
+# Column names per report type, read off the real exports on 2026-10-20. SP and SD do not share
+# them: SP attributes over 7 days and splits advertised-SKU from other-SKU sales, SD attributes
+# over 14 days and calls the cross-ASIN side "Brand Halo". The SD Advertised Product export has
+# NO own/other split at all - those four entries are None, which travels into the JSON as null
+# and means "not provided by this report", never 0.
+SPEC = {
+    "purchased": {
+        "t": "SP", "fam": "purchased", "win": "7 day Other SKU",
+        "o": "7 Day Other SKU Orders (#)", "u": "7 Day Other SKU Units (#)",
+        "s": "7 Day Other SKU Sales",
+    },
+    "sdpurchased": {
+        "t": "SD", "fam": "purchased", "win": "14 day Brand Halo",
+        "o": "14 Day Brand Halo ASIN Orders (#)", "u": "14 Day Brand Halo ASIN Units (#)",
+        "s": "14 Day Brand Halo ASIN Sales",
+    },
+    "advertised": {
+        "t": "SP", "fam": "advertised", "win": "7 day",
+        "tot": "7 Day Total Sales", "ord": "7 Day Total Orders (#)",
+        "un": "7 Day Total Units (#)", "dir": "7 Day Advertised SKU Sales",
+        "ind": "7 Day Other SKU Sales", "dun": "7 Day Advertised SKU Units (#)",
+        "iun": "7 Day Other SKU Units (#)",
+    },
+    "sdadvertised": {
+        "t": "SD", "fam": "advertised", "win": "14 day",
+        "tot": "14 Day Total Sales", "ord": "14 Day Total Orders (#)",
+        "un": "14 Day Total Units (#)", "dir": None, "ind": None, "dun": None, "iun": None,
+    },
+    "business": {"fam": "business"},
+}
 
 SETTLE_DAYS = 7     # PDF reporting exclusion - distinct from the 7-day attribution window
 
@@ -103,42 +142,55 @@ def main():
         found.append({"file": name, "type": kind, "account": account, "rows": len(rows)})
         print(f"  {kind:<10} {account:<11} {len(rows):>6,} rows  {name}")
 
-        if kind == "purchased":
+        spec = SPEC[kind]
+
+        def opt(row, col):
+            """A metric this report does not define stays None - money() would make it 0.0, and a
+            0 reads as a measurement rather than as a column the export never had."""
+            return None if col is None else money(row.get(col))
+
+        if spec["fam"] == "purchased":
             for r in rows:
                 adv, pur = r.get("Advertised ASIN"), r.get("Purchased ASIN")
                 if not adv or not pur:
                     continue
                 purchased.append({
-                    "acct": account, "sd": str(as_date(r.get("Start Date"))),
+                    "acct": account, "t": spec["t"], "win": spec["win"],
+                    "src": name,
+                    "sd": str(as_date(r.get("Start Date"))),
                     "ed": str(as_date(r.get("End Date"))),
                     "camp": r.get("Campaign Name") or "", "ag": r.get("Ad Group Name") or "",
                     "adv": str(adv).strip(), "pur": str(pur).strip(),
                     "sku": r.get("Advertised SKU") or "",
                     "tgt": r.get("Targeting") or "", "mt": r.get("Match Type") or "",
-                    "cur": r.get("Currency") or "", "u": money(r.get("7 Day Other SKU Units (#)")),
-                    "o": money(r.get("7 Day Other SKU Orders (#)")),
-                    "s": money(r.get("7 Day Other SKU Sales")),
+                    "pf": r.get("Portfolio name") or "",
+                    "cur": r.get("Currency") or "", "u": money(r.get(spec["u"])),
+                    "o": money(r.get(spec["o"])),
+                    "s": money(r.get(spec["s"])),
                 })
-        elif kind == "advertised":
+        elif spec["fam"] == "advertised":
             for r in rows:
                 adv = r.get("Advertised ASIN")
                 if not adv:
                     continue
                 advertised.append({
-                    "acct": account, "sd": str(as_date(r.get("Start Date"))),
+                    "acct": account, "t": spec["t"], "win": spec["win"],
+                    "src": name,
+                    "sd": str(as_date(r.get("Start Date"))),
                     "ed": str(as_date(r.get("End Date"))),
                     "camp": r.get("Campaign Name") or "", "ag": r.get("Ad Group Name") or "",
                     "adv": str(adv).strip(), "sku": r.get("Advertised SKU") or "",
+                    "pf": r.get("Portfolio name") or "",
                     "cur": r.get("Currency") or "",
                     "imp": money(r.get("Impressions")), "clk": money(r.get("Clicks")),
                     "spend": money(r.get("Spend")),
-                    "tot": money(r.get("7 Day Total Sales")),
-                    "dir": money(r.get("7 Day Advertised SKU Sales")),
-                    "ind": money(r.get("7 Day Other SKU Sales")),
-                    "ord": money(r.get("7 Day Total Orders (#)")),
-                    "un": money(r.get("7 Day Total Units (#)")),
-                    "dun": money(r.get("7 Day Advertised SKU Units (#)")),
-                    "iun": money(r.get("7 Day Other SKU Units (#)")),
+                    "tot": money(r.get(spec["tot"])),
+                    "dir": opt(r, spec["dir"]),
+                    "ind": opt(r, spec["ind"]),
+                    "ord": money(r.get(spec["ord"])),
+                    "un": money(r.get(spec["un"])),
+                    "dun": opt(r, spec["dun"]),
+                    "iun": opt(r, spec["iun"]),
                 })
         else:
             for r in rows:
@@ -188,6 +240,31 @@ def main():
         }
 
     direct_rows = sum(1 for r in purchased if r["adv"] == r["pur"])
+
+    # Per advertising type, because the two behave differently and neither fact may be stated of
+    # the other. Measured on this upload set, not assumed.
+    by_type = {}
+    for t in ("SP", "SD"):
+        tp = [r for r in purchased if r.get("t") == t]
+        ta = [r for r in advertised if r.get("t") == t]
+        if not tp and not ta:
+            continue
+        sds = [r["sd"] for r in tp + ta if r["sd"] and r["sd"] != "None"]
+        eds = [r["ed"] for r in tp + ta if r["ed"] and r["ed"] != "None"]
+        by_type[t] = {
+            "purchased_rows": len(tp), "advertised_rows": len(ta),
+            "purchased_window": (tp[0]["win"] if tp else None),
+            "advertised_window": (ta[0]["win"] if ta else None),
+            "period": {"start": min(sds) if sds else None, "end": max(eds) if eds else None},
+            "purchased_direct_rows": sum(1 for r in tp if r["adv"] == r["pur"]),
+            "advertised_rows_without_split": sum(1 for r in ta if r["dir"] is None),
+            "campaigns": len({(r["acct"], r["camp"]) for r in ta}),
+            "spend": round(sum(r["spend"] for r in ta), 2),
+            "attributed_sales": round(sum(r["tot"] for r in ta), 2),
+            "cross_asin_orders": sum(r["o"] for r in tp if r["adv"] != r["pur"]),
+            "cross_asin_sales": round(sum(r["s"] for r in tp if r["adv"] != r["pur"]), 2),
+        }
+
     payload = {
         "meta": {
             "generated_at": datetime.datetime.now().isoformat(timespec="seconds"),
@@ -195,11 +272,18 @@ def main():
             "coverage": cover, "windows": windows, "per_account": per_account,
             "settle_days": SETTLE_DAYS,
             "purchased_direct_rows": direct_rows,
+            "by_type": by_type,
             "notes": [
-                "The Purchased Product export carries only other-SKU rows; direct rows are "
-                "absent from it (" + str(direct_rows) + " of " + str(len(purchased)) +
-                " have advertised == purchased), so DIRECT comes from the Advertised Product "
-                "report's 7 Day Advertised SKU Sales and is never invented here.",
+                "The Sponsored Products Purchased Product export carries only other-SKU rows, so "
+                "its direct rows are absent and DIRECT comes from the Advertised Product report's "
+                "7 Day Advertised SKU Sales, never invented. The Sponsored Display Purchased "
+                "Product export is different - it DOES carry rows where advertised == purchased - "
+                "so each type's direct row count is reported separately in by_type rather than as "
+                "one figure (" + str(direct_rows) + " of " + str(len(purchased)) + " overall).",
+                "Sponsored Display reports a 14 day attribution window and no advertised-SKU / "
+                "other-SKU split, so its direct and indirect SALES are not derivable. Those "
+                "fields are null, not 0, and the dashboard shows N/A rather than subtracting one "
+                "side from the other.",
                 "Direct and Indirect ORDERS cannot be produced: only total orders and indirect "
                 "orders exist, and one order can contain both the advertised ASIN and another, "
                 "so the two halves overlap and never sum to the total.",

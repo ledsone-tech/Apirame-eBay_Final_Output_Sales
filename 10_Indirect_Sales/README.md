@@ -14,6 +14,7 @@ python validate_indirect.py    # SQL reconciliation + page structure
 python test_incoming.py        # Incoming Indirect Sales: classification + report-grain dedup
 python test_incoming_ui.py     # Incoming Indirect Sales: real UI, headless Chrome
 python test_upload_period.py   # the upload path, with a different reporting period
+python test_no_reports.py      # no reports loaded -> no figures anywhere
 ```
 
 `extract_indirect.py` reads `WLP_SOURCE_DB_URL` (ledsone warehouse, read-only `tech_user`).
@@ -111,19 +112,91 @@ produced.
 | Recommended Action | derived, and labelled as derived. The PDF defines no action at this grain, so the only rules that apply are step 7 ("check the other-ASIN orders before pausing any ASIN") and the 3-order line of **Add target**: ≥3 orders → *Keep source*, 1–2 → *Monitor*. |
 | Filters | account, date range and category only — it follows the Target ASIN selection above. The summary tiles, the search box and the Campaign / Ad Group / Sort / Rows selects were **removed on request (20 Oct 2026)**, so the section is heading + table + pagination: 25 rows a page, ordered by attributed sales, with its own page number independent of the outgoing table's. The relationship count is still on screen, in the pager line. |
 
-Verified on the current upload (DC Voltage, 2026-10-01 → 2026-10-18, all targets): **292** target
-ASINs with incoming sales, **355** relationships, **338** orders, **£7,223.50**, **245** unique
-source ASINs. `B0C9TWTCZ8` finds exactly one, `B08WLZZC5C → B0C9TWTCZ8`, 1 order, £10.74, while
-keeping its two outgoing records (`B08VGMKHT7`, `B0CB31J15F`).
+Verified on the current upload (DC Voltage, 2026-10-01 → 2026-10-18, all targets): **356** target
+ASINs with incoming sales, **432** relationships (**405** Sponsored Products + **27** Sponsored
+Display), **392** orders, **£8,019.80**, **293** unique source ASINs. Before the Sponsored Display
+exports were added the same figures were 292 / 355 / 338 / £7,223.50 / 245, all Sponsored Products,
+and those SP numbers are unchanged — the new rows are additional, never a restatement.
+`B0C9TWTCZ8` finds exactly one incoming relationship, `B08WLZZC5C → B0C9TWTCZ8`, 1 order, £10.74,
+while keeping its two SP outgoing records (`B08VGMKHT7`, `B0CB31J15F`) and gaining three SD ones
+(`B093T3TR2Y`, `B0C7CJHCB3`, `B0DC477M3Q`).
 
 81 purchased ASINs in the period are not on the target list, so they get no row — the PDF's
 **Add target** rule is the one that covers them, and it is still unimplemented.
 
+### Sponsored Display support (added 20 Oct 2026)
+
+Two more upload sections — **4. Sponsored Display Purchased Product** and **5. Sponsored Display
+Advertised Product** — sit in the same panel as the three Sponsored Products ones, with the same
+picker, drag-and-drop, per-file account assignment, row count, validation and Remove.
+
+**The column mapping was read off the real exports, not assumed from Sponsored Products.** The two
+products do not share column names, metrics or attribution windows:
+
+| | Sponsored Products | Sponsored Display |
+|---|---|---|
+| Purchased Product: orders / units / sales | `7 Day Other SKU Orders (#)` / `Units (#)` / `Sales` | `14 Day Brand Halo ASIN Orders (#)` / `Units (#)` / `Sales` |
+| Advertised Product: total sales / orders / units | `7 Day Total Sales` / `Orders (#)` / `Units (#)` | `14 Day Total Sales` / `Orders (#)` / `Units (#)` |
+| Advertised Product: own vs other split | `7 Day Advertised SKU Sales` and `7 Day Other SKU Sales` | **does not exist** — 34 columns, none of them a split |
+| Campaign id | not in the export | not in the export |
+| Rows with `advertised == purchased` | 0 of 444 | **16 of 77** |
+| Row grain of the advertised export | campaign, ad group, ASIN, date span | the same **plus Advertised SKU** — 254 ASINs carry more than one SKU, and ignoring the SKU would collapse 351 genuine rows |
+
+Consequences, all visible on the page rather than papered over:
+
+- **Direct and Indirect sales are `N/A — Not provided by this report` for every SD campaign.** They
+  are never derived by subtracting one side from the total. The Indirect Sales Share tile is
+  computed over the sales that *do* report a split, and says so when SD is in scope.
+- **SD rows are classified Direct or Indirect from the ASINs themselves**, which the SD Purchased
+  Product export supports (unlike the SP one), so its 16 same-ASIN rows read Direct.
+- **Campaign identity is `account + ad type + campaign name`**, because neither export carries a
+  campaign id. A name used by both products is two campaigns: the warehouse holds a real example
+  (`Cables`, SP and SD), and `test_sd_reports.py` proves the two never merge.
+- **Attribution windows differ (7 day vs 14 day)**, so the coverage card carries a *Check* warning
+  whenever both are shown together, and every Ad Type cell states its own window.
+- Spend is allocated only within its own product: an SD campaign's spend is never shared out over
+  orders a Sponsored Products campaign produced.
+
+An **Advertising Type** filter — All (SP + SD) / SP / SD — sits under Category and in the report's
+period card. It runs through one predicate (`upTypeOk`) used by every split the page takes, so the
+Overview KPIs, ACoS vs cap, Campaign Performance, ASIN Analysis, Campaign ACoS and Spend Gap, both
+indirect tables, the insights and the Target ASIN picker all narrow together. **Ad Type** columns
+were added to Campaign Performance, Campaign ACoS and Spend Gap, ASIN Analysis and both indirect
+tables.
+
+Measured on the real exports (DC Voltage, 2026-10-01 → 2026-10-18):
+
+| | Sponsored Products | Sponsored Display |
+|---|---|---|
+| Advertised rows / campaigns | 9,366 / 128 | 5,309 / **18** |
+| Purchased rows | 444 | 77 |
+| Spend | £5,917.54 | £408.46 |
+| Attributed sales | £19,093.79 | £1,275.80 |
+| Attributed orders | 877 | 74 |
+| Cross-ASIN orders / sales | 415 / £8,640.80 | 37 / £668.33 |
+| Advertised ASINs | 5,588 | 2,582 (1,752 advertised by both, so the picker lists 6,418 not 8,170) |
+
+A searched Target ASIN now shows both products' campaigns: `B0C7KHBZW7` went from **4** campaigns
+to **7** (4 SP + 3 SD), and the filter splits them 4 / 3.
+
 **The upload path works for any period, not just the embedded one.** `read_reports.py` bakes the
-current exports into the page, but the three file pickers under *Data and settings* rebuild the
+current exports into the page, but the five file pickers under *Data and settings* rebuild the
 whole dataset in the browser: the reporting period, the target universe, the accounts and both ASIN
 tables all come from the uploaded files. `test_upload_period.py` proves it by driving the real file
 inputs with synthetic exports for 2026-08-01..08-15 and reconciling every figure back to them.
+
+**The reports are the only data source.** Since 2026-10-20 the whole dashboard runs on them —
+header period, the KPI row, the ACoS-vs-cap chart, the campaign table, Direct vs Indirect, Top
+ASINs and the insights included, not just the sections labelled "from uploaded reports". The
+PostgreSQL snapshot stays embedded (the validator reconciles against it) but is **never shown as a
+stand-in**: with no reports loaded every figure container says so instead, because the snapshot's
+period and definitions differ and showing it would put one period's money under another period's
+dates. `test_no_reports.py` asserts no money or percentage leaks into any of the eight containers.
+
+Two things the exports cannot supply, both labelled on the page rather than substituted silently:
+the Business Report CSV has no `units_ordered` column, so validation falls back to **Total order
+items** and the column header says so; and for the same reason the cross-ASIN *bound* is not shown
+— the Incoming and Outgoing tables name the purchased ASIN outright, which is stronger anyway.
 
 Fixed 2026-10-20 while testing that: a target ASIN selected against the *previous* upload used to
 survive the swap, which filtered every table and KPI down to an ASIN the new period never
@@ -134,7 +207,27 @@ Thresholds are exactly the PDF's: Keep ≤25%, Monitor ≤28.75%, Optimise ≤37
 that or spend-with-no-sales. Spend gap = spend − (sales × cap). Zero-sales cases show N/A, never a
 fabricated percentage. **Nothing changes a campaign** — no bid, no pause, no negative keyword.
 
-## Reconciliation (34/34 passing)
+## Tests
+
+| Suite | What it covers | Result |
+|---|---|---|
+| `test_incoming.py` | incoming classification, report-grain dedup, the rendered table | 34/34 |
+| `test_incoming_ui.py` | the real UI driven by events: every target, every page | 58/58 |
+| `test_upload_period.py` | synthetic August exports through the real pickers | 19/19 |
+| `test_no_reports.py` | nothing uploaded must mean no figures anywhere | 16/16 |
+| `test_sd_reports.py` | Sponsored Display: the brief's 18 scenarios, against the **real** SD exports | 70/70 |
+| `validate_indirect.py` | structure + reconciliation against PostgreSQL | 123/128 |
+
+The five `validate_indirect.py` failures are pre-existing warehouse drift, not regressions: the
+live SQL has moved on since `indirect_dataset.json` was frozen on 2026-10-19 14:57 (spend
+£26,842.72 live vs £26,849.46 in the file).
+
+`test_sd_reports.py` pushes the two real `.xlsx` exports through the page's own zip+XML reader in
+headless Chrome and reconciles the result against what openpyxl read from the same files — two
+different parsers agreeing on the real exports, rather than a synthetic fixture agreeing with
+itself.
+
+## Reconciliation
 
 Totals are re-derived by a second, differently-written query straight off the fact table:
 

@@ -49,7 +49,8 @@ def expected():
     def roll(rows):
         g = collections.OrderedDict()
         for r in rows:
-            k = (r["acct"], r["camp"], r["ag"], r["adv"], r["pur"])
+            # the advertising type is part of the grain, as it is in the page
+            k = (r["acct"], r.get("t", "SP"), r["camp"], r["ag"], r["adv"], r["pur"])
             e = g.setdefault(k, {"o": 0.0, "s": 0.0})
             e["o"] += r["o"]
             e["s"] += r["s"]
@@ -59,7 +60,7 @@ def expected():
         g = roll(rows)
         return {"rels": len(g), "orders": sum(v["o"] for v in g.values()),
                 "sales": sum(v["s"] for v in g.values()),
-                "sources": len({k[3] for k in g}), "targets": len({k[4] for k in g})}
+                "sources": len({k[4] for k in g}), "targets": len({k[5] for k in g})}
 
     # An advertised ASIN with real activity but no incoming relationship, for the empty state.
     spend = collections.Counter()
@@ -68,13 +69,21 @@ def expected():
     quiet = next(a for a, s in spend.most_common() if s > 0 and a not in inc)
 
     # The Overview tiles come from the Advertised Product report only and must not move.
-    ov = {"spend": 0.0, "tot": 0.0, "dir": 0.0, "ind": 0.0, "ord": 0.0}
+    # dir/ind are null on every Sponsored Display row - that export has no advertised-SKU /
+    # other-SKU split - so they are summed only over the rows that report one, and the sales those
+    # rows cover (splitTot) is the base the Indirect Sales Share tile must divide by.
+    ov = {"spend": 0.0, "tot": 0.0, "dir": 0.0, "ind": 0.0, "ord": 0.0,
+          "splitTot": 0.0, "nosplit": 0}
     for r in d["advertised"]:
         ov["spend"] += r["spend"]
         ov["tot"] += r["tot"]
-        ov["dir"] += r["dir"]
-        ov["ind"] += r["ind"]
         ov["ord"] += r["ord"]
+        if r["dir"] is None or r["ind"] is None:
+            ov["nosplit"] += 1
+        else:
+            ov["dir"] += r["dir"]
+            ov["ind"] += r["ind"]
+            ov["splitTot"] += r["tot"]
 
     # Business Report Total order items per ASIN, restricted to the accounts that actually have
     # purchased-product rows, so the comparison cannot pick up another account's figure.
@@ -107,7 +116,8 @@ def expected():
         "nosales": nosales, "nosales_spend": nosales_spend, "nosales_items": nosales_items,
         "ov": ov,
         "ledsone": summary([r for v in inc.values() for r in v if r["acct"] == "LEDSone"]),
-        "outgoing_B0C9TWTCZ8": len({(r["acct"], r["camp"], r["ag"], r["adv"], r["pur"])
+        "outgoing_B0C9TWTCZ8": len({(r["acct"], r.get("t", "SP"), r["camp"], r["ag"],
+                                     r["adv"], r["pur"])
                                     for r in d["purchased"]
                                     if r["adv"] == "B0C9TWTCZ8" and r["adv"] != r["pur"]}),
     }
@@ -297,6 +307,8 @@ def main():
     chk("single target: the row reports 1 order and £10.74",
         bool(row) and row[6] == "1" and row[8] == "£10.74",
         " | ".join(row) if row else "")
+    chk("single target: the campaign it came from is a Sponsored Products one",
+        bool(row) and row[4].startswith("SP"), row[4] if row else "")
     chk("single target: Business Total Order Items beside the ASIN is its own figure",
         bool(row) and row[1].isdigit() and row[1] == row[7],
         f"Business Total Order Items {row[1]!r}, Business Report Orders {row[7]!r}" if row else "")
@@ -403,10 +415,18 @@ def main():
     chk("every target ASIN with an incoming sale is rendered",
         len({r[0] for r in rows}) == targets,
         f"{len({r[0] for r in rows})} of {targets} target ASINs")
+    # A target ASIN the Business Report for that account does not cover must read N/A with the
+    # reason, never 0. Sponsored Display reaches one such ASIN in this upload set; it is named
+    # here so that a silent increase fails the test instead of passing as "some N/A is fine".
     na = [r[0] for r in rows if not r[1].replace(",", "").isdigit()]
-    chk("Business Total Order Items is a real figure on every row, not N/A",
-        not na, f"{len(na)} rows without a number"
-        + (": " + ", ".join(sorted(set(na))[:5]) if na else ""))
+    na_rows = [r for r in rows if not r[1].replace(",", "").isdigit()]
+    chk("Business Total Order Items is a real figure on every row except the measured N/A",
+        set(na) == {"B0D4YG1QFJ"} and all(a not in exp["bus"] for a in na),
+        f"{len(na)} row(s) without a number: " + ", ".join(sorted(set(na)))
+        + " - absent from the uploaded Business Report, so withheld rather than guessed")
+    chk("the N/A says why, and is not a zero",
+        all("N/A" in r[1] and "0" != r[1].strip() for r in na_rows),
+        "; ".join(sorted({r[1] for r in na_rows})) or "no N/A rows")
     wrong = [(r[0], r[1], exp["bus"].get(r[0]))
              for r in rows
              if r[1].replace(",", "").isdigit()
@@ -432,9 +452,12 @@ def main():
         f"page {ov.get('Total Spend')} vs data {gbp(e['spend'])}")
     chk("Overall ACoS unchanged", ov.get("Overall ACoS") == f"{acos:.2f}%",
         f"page {ov.get('Overall ACoS')} vs data {acos:.2f}%")
-    chk("Indirect Sales Share unchanged",
-        ov.get("Indirect Sales Share") == f"{100 * e['ind'] / e['tot']:.1f}%",
-        f"page {ov.get('Indirect Sales Share')}")
+    # The share is over the sales that report a split, not over a total that also contains
+    # Sponsored Display rows which report none - dividing by the bigger total would understate it.
+    chk("Indirect Sales Share is computed over the split-reporting sales only",
+        ov.get("Indirect Sales Share") == f"{100 * e['ind'] / e['splitTot']:.1f}%",
+        f"page {ov.get('Indirect Sales Share')} vs data "
+        f"{100 * e['ind'] / e['splitTot']:.1f}% ({e['nosplit']:,} rows report no split)")
     chk("no Overview tile counts incoming sales",
         gbp(exp["all"]["sales"]) not in ov.values(),
         f"incoming {gbp(exp['all']['sales'])} is absent from the Overview tiles")

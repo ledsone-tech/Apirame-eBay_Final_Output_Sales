@@ -48,8 +48,10 @@ def skip(name, why):
 
 def grain_key(r):
     """The report's own grain. Campaign and ad group are part of it because the same pair of ASINs
-    genuinely attributed through two campaigns is two facts, not one repeated."""
-    return (r["acct"], r["camp"], r["ag"], r["adv"], r["pur"])
+    genuinely attributed through two campaigns is two facts, not one repeated. So is the
+    advertising type: an SP row and an SD row are two reports with two attribution windows, and
+    merging them would sum a 7 day figure with a 14 day one."""
+    return (r["acct"], r.get("t", "SP"), r["camp"], r["ag"], r["adv"], r["pur"])
 
 
 def data_layer():
@@ -110,16 +112,24 @@ def data_layer():
     br = {}
     for r in business:
         br[(r["acct"], r["asin"])] = br.get((r["acct"], r["asin"]), 0) + r["items"]
-    multi = [k for k in {(k[0], k[4]) for k in grain}
-             if len([1 for g in grain if (g[0], g[4]) == k]) > 1]
-    naive = sum(br.get((k[0], k[4]), 0) for k in grain)
-    once = sum(br.get(k, 0) for k in {(k[0], k[4]) for k in grain})
+    multi = [k for k in {(k[0], k[5]) for k in grain}
+             if len([1 for g in grain if (g[0], g[5]) == k]) > 1]
+    naive = sum(br.get((k[0], k[5]), 0) for k in grain)
+    once = sum(br.get(k, 0) for k in {(k[0], k[5]) for k in grain})
     chk("Business Report orders would be multiplied if joined per row",
         naive > once if multi else naive == once,
         f"{len(multi)} target ASIN(s) have several sources; per-row join {naive:,} vs per-ASIN {once:,}")
-    chk("every incoming target ASIN has a Business Report row for its own account",
-        all((k[0], k[4]) in br for k in grain),
-        f"{len(grain):,} relationships resolved")
+    # Every Sponsored Products target still resolves. Sponsored Display reaches ASINs the Business
+    # Report for that account does not cover, and those must read N/A rather than 0 - the measured
+    # number of them is asserted so a silent increase cannot pass unnoticed.
+    unresolved = [k for k in grain if (k[0], k[5]) not in br]
+    chk("every SP incoming target ASIN has a Business Report row for its own account",
+        all((k[0], k[5]) in br for k in grain if k[1] == "SP"),
+        f"{sum(1 for k in grain if k[1] == 'SP'):,} SP relationships resolved")
+    chk("the SD targets without a Business Report row are exactly the measured ones",
+        len(unresolved) == 1 and all(k[1] == "SD" for k in unresolved),
+        f"{len(unresolved)} of {len(grain):,} relationships unresolved: " +
+        ", ".join(sorted(k[5] for k in unresolved)) + " - shown as N/A, never as 0")
 
     # No spend may travel with an incoming relationship.
     chk("no spend field exists on a purchased-product row",
@@ -128,30 +138,39 @@ def data_layer():
 
     # Regression: the pair named in the brief.
     tgt = "B0C9TWTCZ8"
-    rels = {k: v for k, v in grain.items() if k[4] == tgt}
+    rels = {k: v for k, v in grain.items() if k[5] == tgt}
     chk(f"{tgt} finds its incoming relationship",
-        len(rels) == 1 and list(rels)[0][3] == "B08WLZZC5C",
-        "; ".join(f"{k[3]} -> {k[4]} orders {v['o']:.0f} sales {v['s']:.2f}" for k, v in rels.items()))
-    out = sorted({r["pur"] for r in purchased if r["adv"] == tgt and r["adv"] != r["pur"]})
-    chk(f"{tgt} keeps its outgoing records as well",
-        out == ["B08VGMKHT7", "B0CB31J15F"], ", ".join(out))
+        len(rels) == 1 and list(rels)[0][4] == "B08WLZZC5C",
+        "; ".join(f"{k[1]} {k[4]} -> {k[5]} orders {v['o']:.0f} sales {v['s']:.2f}"
+                  for k, v in rels.items()))
+    # The Sponsored Products records must survive unchanged, and Sponsored Display adds its own.
+    sp_out = sorted({r["pur"] for r in purchased
+                     if r["adv"] == tgt and r["adv"] != r["pur"] and r.get("t", "SP") == "SP"})
+    sd_out = sorted({r["pur"] for r in purchased
+                     if r["adv"] == tgt and r["adv"] != r["pur"] and r.get("t") == "SD"})
+    chk(f"{tgt} keeps its SP outgoing records unchanged",
+        sp_out == ["B08VGMKHT7", "B0CB31J15F"], ", ".join(sp_out))
+    chk(f"{tgt} gains its SD outgoing records as well",
+        sd_out == ["B093T3TR2Y", "B0C7CJHCB3", "B0DC477M3Q"], ", ".join(sd_out))
     chk(f"{tgt}'s incoming source is not itself a selected target in the brief's example",
         "B08WLZZC5C" != tgt and "B08WLZZC5C" in targets,
         "source is advertised in scope, which is why it is discoverable")
 
     # ASINs with no incoming relationship must simply have none - never a fabricated row.
-    without = targets - {k[4] for k in grain}
+    without = targets - {k[5] for k in grain}
     chk("target ASINs without an incoming relationship get no row",
-        len(without) == len(targets) - len({k[4] for k in grain}),
+        len(without) == len(targets) - len({k[5] for k in grain}),
         f"{len(without):,} of {len(targets):,} target ASINs have no incoming sale")
 
     return {
         "targets": len(targets),
         "rels": len(grain),
-        "tgt_with": len({k[4] for k in grain}),
+        "tgt_with": len({k[5] for k in grain}),
         "orders": sum(v["o"] for v in grain.values()),
         "sales": sum(v["s"] for v in grain.values()),
-        "sources": len({k[3] for k in grain}),
+        "sources": len({k[4] for k in grain}),
+        "sp_rels": sum(1 for k in grain if k[1] == "SP"),
+        "sd_rels": sum(1 for k in grain if k[1] == "SD"),
     }
 
 
@@ -198,7 +217,8 @@ def page_layer(exp):
     hdr = [strip(c) for c in re.findall(r"<th[^>]*>(.*?)</th>", inc, re.S)]
     chk("incoming table carries the required columns, plus Business Total Order Items",
         hdr == ["Target ASIN", "Business Total Order Items", "Source Advertised ASIN",
-                "Purchased ASIN", "Campaign Name", "Ad Group", "Campaign Attributed Orders",
+                "Purchased ASIN", "Campaign Name", "Ad Group",
+                "Campaign Attributed Orders",
                 "Business Report Orders", "Attributed Sales (£)", "Sale Type",
                 "Recommended Action"],
         " | ".join(hdr))
@@ -239,7 +259,8 @@ def page_layer(exp):
     # The outgoing table must be byte-for-byte unchanged in structure.
     out = [strip(c) for c in re.findall(r"<th[^>]*>(.*?)</th>", table(html, "tUpAli"), re.S)]
     chk("the existing outgoing table keeps its thirteen columns",
-        out == ["Target ASIN", "Campaign Name", "Ad Group", "Advertised ASIN", "Purchased ASIN",
+        out == ["Target ASIN", "Campaign Name", "Ad Group", "Advertised ASIN",
+                "Purchased ASIN",
                 "Sale Type", "Est. allocated spend (£)", "Orders", "Business Total Order Items",
                 "Campaign Attributed Orders", "Sales (£)", "ACoS (est.)", "Action"],
         " | ".join(out))

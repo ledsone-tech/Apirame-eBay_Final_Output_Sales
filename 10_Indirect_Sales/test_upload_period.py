@@ -248,6 +248,8 @@ def main():
         f"page {ov.get('Overall ACoS')}")
 
     print("== Incoming Indirect Sales is built from the uploaded Purchased Product report")
+    # 11 cells on a group-leading row, 8 on a continuation row: Target ASIN, Business Total
+    # Order Items and Business Report Orders span the group.
     inc = [x for x in r["incoming"] if len(x) in (8, 11)]
     full = [x for x in inc if len(x) == 11]
     cont = [x for x in inc if len(x) == 8]
@@ -255,7 +257,6 @@ def main():
         len(inc) == EXP["rels"], f"{len(inc)} rows vs {EXP['rels']} relationships")
     chk("pagination reports the same count",
         f"of {EXP['rels']:,} rows" in (r["incPager"] or ""), (r["incPager"] or "")[:40])
-    tg1 = [x for x in inc if x[0].split()[0] == "BTESTTGT001" or (len(x) == 8 and True)]
     orders = sum(int(x[6 if len(x) == 11 else 4].split()[0]) for x in inc)
     sales = sum(float(x[8 if len(x) == 11 else 5].replace("£", "").replace(",", "")) for x in inc)
     chk("incoming attributed orders", orders == EXP["inc_orders"],

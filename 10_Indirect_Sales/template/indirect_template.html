@@ -209,9 +209,13 @@ ol.wf li b{font-weight:650}
     <details class="card" id="dataset" open>
       <summary>Data and settings</summary>
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(168px,1fr));gap:14px;align-items:start;margin-top:10px">
-        <div id="upPanel" style="display:contents"></div>
+        <!-- The five upload sections are their own three-wide block inside the settings grid, so
+             sections 4 and 5 fill the empty space under 1-3 instead of pushing Account, Category
+             and the cap onto a second row and leaving a gap. -->
+        <div id="upPanel" style="display:grid;grid-column:span 3;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 14px;align-content:start"></div>
         <div>
           <div style="font-size:13px;font-weight:600;margin-bottom:5px">Target ASINs <span class="note" id="uTgtCount" style="font-weight:400"></span></div>
+          <div id="uTgtChips" style="margin-bottom:5px;display:flex;flex-wrap:wrap;gap:4px"></div>
           <input type="search" id="uTgtSearch" placeholder="Search advertised ASIN..." style="width:100%;box-sizing:border-box;font-size:12px;padding:6px">
           <div id="uTgtList" style="max-height:118px;overflow:auto;border:1px solid var(--line);border-radius:8px;margin-top:4px;padding:4px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px"></div>
           <div style="display:flex;gap:6px;margin-top:5px;flex-wrap:wrap">
@@ -232,6 +236,9 @@ ol.wf li b{font-weight:650}
           <select id="uAcct2" style="width:100%"></select>
           <div style="font-size:13px;font-weight:600;margin:10px 0 5px">Category</div>
           <select id="uCat" style="width:100%"></select>
+          <div style="font-size:13px;font-weight:600;margin:10px 0 5px">Advertising Type</div>
+          <select id="uAdt" style="width:100%"></select>
+          <p class="note" id="uAdtNote" style="margin:5px 0 0;font-size:12px"></p>
         </div>
         <div>
           <div style="font-size:13px;font-weight:600;margin-bottom:5px">Campaign ACoS cap %</div>
@@ -330,7 +337,7 @@ ol.wf li b{font-weight:650}
       <p class="note" style="margin-bottom:10px">Every column here is reported, not derived: spend and total sales come from the Advertised Product export, direct and indirect from its advertised-SKU / other-SKU split, and indirect orders from the Purchased Product export. Campaigns are keyed by account as well as name, so two accounts can never merge a campaign that happens to share a title.</p>
       <div class="tw"><table id="tUpCamp"></table></div></section>
 
-    <section class="card"><h2>Campaign Performance &mdash; from database snapshot</h2>
+    <section class="card"><h2 id="hCampSrc">Campaign Performance</h2>
       <p class="note" style="margin-bottom:10px">All Sponsored Products and Sponsored Display campaigns in scope. Sponsored Brands is excluded: Amazon publishes no ad-level data for SB, so its spend cannot be attributed to any ASIN.</p>
       <div class="tw"><table id="tCamp"></table></div></section>
   </div>
@@ -340,15 +347,16 @@ ol.wf li b{font-weight:650}
    <div style="display:grid;gap:14px">
     <div class="gap" id="gapBox"></div>
     <section class="card"><h2>Uploaded report period &amp; coverage</h2>
-      <p class="note" style="margin-bottom:10px">This section runs on the <strong>uploaded Amazon console exports</strong>. Every other section of this dashboard runs on the <strong>database snapshot</strong> (<span class="mono" id="uDbWin"></span>) &ndash; the two are never mixed, because their periods and definitions differ.</p>
+      <p class="note" style="margin-bottom:10px" id="uSrcNote"></p>
       <div class="fl"><label>Date range<select id="uRange"></select></label>
         <label>Start<input type="date" id="uFrom"></label>
         <label>End<input type="date" id="uTo"></label>
-        <label>Account<select id="uAcct"></select></label></div>
+        <label>Account<select id="uAcct"></select></label>
+        <label>Advertising Type<select id="uAdt2"></select></label></div>
       <div id="uCov" style="margin-top:10px"></div></section>
 
     <section class="card"><h2>ASIN Level Indirect Sales Report</h2>
-      <p class="note" style="margin-bottom:10px">One row per <strong>advertised ASIN &rarr; purchased ASIN pair</strong> &ndash; the pair is what makes a sale Direct (<code>advertisedAsin == purchasedAsin</code>) or Indirect (<code>!=</code>). Rows come from the Sponsored Products Purchased Product export. <strong>Spend is never repeated against a purchased ASIN</strong>: it belongs to the advertised-product grain, so row-level spend reads N/A and campaign ACoS is computed from independently aggregated spend.</p>
+      <p class="note" style="margin-bottom:10px">One row per <strong>advertised ASIN &rarr; purchased ASIN pair</strong> &ndash; the pair is what makes a sale Direct (<code>advertisedAsin == purchasedAsin</code>) or Indirect (<code>!=</code>). Rows come from the Purchased Product exports &ndash; Sponsored Products (7 day Other SKU) and Sponsored Display (14 day Brand Halo), kept apart by the <strong>Ad Type</strong> column and never summed into one relationship. <strong>Spend is never repeated against a purchased ASIN</strong>: it belongs to the advertised-product grain, so row-level spend reads N/A and campaign ACoS is computed from independently aggregated spend.</p>
       <div class="kpis" id="uKpi" style="grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:12px"></div>
       <div class="fl"><label>Search ASIN<input type="search" id="uQ" placeholder="Advertised or purchased ASIN..."></label>
         <label>Sale Type<select id="uSale"><option value="all">All (Direct + Indirect)</option><option value="Indirect">Indirect</option><option value="Direct">Direct</option></select></label>
@@ -405,6 +413,102 @@ var D = /*__DATA__*/null;
 var RP = /*__REPORTS__*/null;     /* parsed Amazon console exports, or null */
 var DBU = /*__UNITS__*/null;      /* PostgreSQL units_ordered snapshot, or null */
 var M = D.meta;
+
+/* ---------- which dataset the headline sections run on ----------
+   Everything that is not explicitly labelled "from uploaded reports" reads DB and WIN, never D
+   and M, because when Amazon console exports are present - embedded by read_reports.py or
+   uploaded in the browser - every figure on the page must come from THEM. Showing the PostgreSQL
+   snapshot's totals under an uploaded report's heading puts one period's money under another
+   period's dates, which is worse than showing nothing. D stays reachable for the things only it
+   holds: the ASIN -> category/owner mapping and the action history. */
+var DB = D;
+var WIN = {start:M.window_start, end:M.window_end, src:"db"};
+
+/* Rebuild the snapshot shapes out of the Advertised Product and Business Report exports, so the
+   existing aggregation and every renderer downstream work unchanged. Nothing is invented: the
+   exports carry spend, sales, orders, units, clicks and impressions per campaign/ad group/ASIN.
+   What they do NOT carry is campaign type and the Business Report's units_ordered column, and
+   those stay empty rather than being guessed or substituted. */
+/* The direct/indirect split over the SAME window and account filter the headline tiles use, so
+   the tile can never disagree with the ones beside it. Taken from the Advertised Product report's
+   own advertised-SKU / other-SKU columns, never derived by subtraction. Rows are dated at their
+   end date, exactly as reportsToDb dates them, so both sides filter identically. */
+function reportSplit(){
+  if(WIN.src!=="reports") return null;
+  var t={dir:0,ind:0,tot:0,noSplitRows:0,noSplitTot:0};
+  (RP.advertised||[]).forEach(function(r){
+    if(S.acct!=="all" && r.acct!==S.acct) return;
+    /* the same Target ASIN, Category and Advertising Type narrowing reportsToDb applies, so this
+       tile cannot show a whole-account split while the tiles beside it show one ASIN */
+    if(!upTargetOk(r) || !upCatOk(r) || !upTypeOk(r)) return;
+    var d=r.ed||r.sd;
+    if(d && !inRange(d)) return;
+    t.tot+=r.tot;
+    /* Sponsored Display reports no own/other split. Those rows are counted and reported as
+       unsplit rather than added in as zero indirect sales. */
+    if(r.dir==null || r.ind==null){ t.noSplitRows++; t.noSplitTot+=r.tot; return }
+    t.dir+=r.dir; t.ind+=r.ind;
+  });
+  return t;
+}
+
+function reportsToDb(){
+  var SEP=String.fromCharCode(0);
+  var campaigns={}, cday={}, aday={}, ags={}, biz={};
+  (RP.advertised||[]).forEach(function(r){
+    /* The Target ASIN picker drives the WHOLE dashboard, not just the sections labelled "from
+       uploaded reports": pick an ASIN and the KPI row, the ACoS-vs-cap chart, the campaign table,
+       the top-ASIN list and the insights all narrow to the campaigns that advertised it. Same
+       predicates the uploaded sections use, so the two halves can never disagree. */
+    if(!upTargetOk(r) || !upCatOk(r) || !upTypeOk(r)) return;
+    /* The campaign identity includes the ad type: neither ad export carries a campaign id, and a
+       name can exist as both an SP and an SD campaign, so account + type + name is the key and
+       the type is carried through to every table that shows an Ad Type column. */
+    var cid=r.acct+SEP+adTypeOf(r)+SEP+(r.camp||""), agid=cid+SEP+(r.ag||"");
+    if(!campaigns[cid]) campaigns[cid]={name:r.camp||"—", type:adTypeOf(r), acct:r.acct,
+                                        state:null, targeting:null};
+    ags[agid]=r.ag||"—";
+    var d=r.ed||r.sd||WIN.end;
+    var ck=cid+SEP+d, c=cday[ck]||(cday[ck]=[cid,d,0,0,0,0,0,0]);
+    c[2]+=r.spend; c[3]+=r.tot; c[4]+=r.ord; c[5]+=r.un; c[6]+=r.clk; c[7]+=r.imp;
+    var ak=r.adv+SEP+d+SEP+agid, a=aday[ak]||(aday[ak]=[r.adv,d,cid,agid,0,0,0,0,0]);
+    a[4]+=r.spend; a[5]+=r.tot; a[6]+=r.ord; a[7]+=r.un; a[8]+=r.clk;
+  });
+  /* [units_ordered, ordered_product_sales, sessions, total_order_items] - the uploaded CSV has no
+     units and no sessions column, so those two stay null and anything that needs them says so. */
+  (RP.business||[]).forEach(function(r){
+    var b=biz[r.asin]||(biz[r.asin]=[null,0,null,0]);
+    b[1]+=r.sales; b[3]+=r.items;
+  });
+  return {campaigns:campaigns, ad_groups:ags, business:biz,
+          campaign_day:Object.keys(cday).map(function(k){return cday[k]}),
+          asin_day:Object.keys(aday).map(function(k){return aday[k]})};
+}
+
+/* Point the whole dashboard at the uploaded exports. Called once at startup when the build has
+   reports embedded, and again every time Analyse reports runs. */
+function activateReports(){
+  if(!(RP && RP.advertised && RP.advertised.length)) return false;
+  var nat=RP.meta.coverage.native_period;
+  if(!(nat && nat.start && nat.end)) return false;
+  DB = reportsToDb();
+  WIN = {start:nat.start, end:nat.end, src:"reports"};
+  S.from = WIN.start; S.to = WIN.end;
+  S.camp="all"; S.ag="all"; S.status="all"; S.rec="all"; S.page=1;
+  S.qA=""; S.campA="all"; S.phA="all"; S.pageA=1; S.pageV=1;
+  return true;
+}
+
+/* Rebuild the synthesized snapshot after a Target ASIN, Category or Account change, keeping the
+   reporting window and the campaign filters the user has set. The campaign and ad-group pickers
+   are rebuilt too, because narrowing to one ASIN changes which campaigns even exist. */
+function rebuildDb(){
+  if(WIN.src!=="reports") return;
+  DB = reportsToDb();
+  if(!(DB.campaigns && DB.campaigns[S.camp])) S.camp="all";
+  S.ag="all"; S.page=1; S.pageA=1; S.pageV=1;
+  buildFilters(); renderStatic(); render();
+}
 var $ = function(s){return document.querySelector(s)};
 var esc = function(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"})[c]})};
 var CUR = "£";
@@ -429,7 +533,7 @@ function acosOf(spend,sales){return sales>0 ? spend/sales*100 : null}
    never fill the Purchased Product columns. hi uses total_order_items, the closer comparator to
    orders, so lo..hi is the defensible range rather than a single figure. */
 function crossAsin(asin, adOrders){
-  var b = D.business[asin];
+  var b = DB.business[asin];
   if(!b || !adOrders) return {lo:null, hi:null, br:b?b[0]:null};
   var lo = Math.max(adOrders - (b[0]||0), 0);
   var hi = Math.max(adOrders - (b[3]||0), 0);
@@ -451,15 +555,15 @@ function tagA(a){return '<span class="tag a-'+a+'">'+(a==="None"?"No activity":a
 
 /* ---------- aggregation over the selected window ---------- */
 function inRange(d){return d>=S.from && d<=S.to}
-function acctOk(cid){return S.acct==="all" || (D.campaigns[cid] && D.campaigns[cid].acct===S.acct)}
+function acctOk(cid){return S.acct==="all" || (DB.campaigns[cid] && DB.campaigns[cid].acct===S.acct)}
 
 var CAMP=null, ASIN=null, TOT=null;
 function aggregate(){
   /* campaign x day -> campaign totals. Each performance_data row was counted once in SQL
      ((date, ad_id) is unique), so no spend is double counted here. */
   var c = {};
-  for(var i=0;i<D.campaign_day.length;i++){
-    var r = D.campaign_day[i];                       // [cid, date, spend, sales, orders, units, clicks, impr]
+  for(var i=0;i<DB.campaign_day.length;i++){
+    var r = DB.campaign_day[i];                       // [cid, date, spend, sales, orders, units, clicks, impr]
     if(!inRange(r[1]) || !acctOk(r[0])) continue;
     var o = c[r[0]] || (c[r[0]]={spend:0,sales:0,orders:0,units:0,clicks:0,impr:0});
     o.spend+=r[2]; o.sales+=r[3]; o.orders+=r[4]; o.units+=r[5]; o.clicks+=r[6]; o.impr+=r[7];
@@ -467,8 +571,8 @@ function aggregate(){
   CAMP = c;
   /* asin x day -> advertised-ASIN totals, remembering the campaign that spent most on it */
   var a = {};
-  for(var j=0;j<D.asin_day.length;j++){
-    var x = D.asin_day[j];                           // [asin, date, cid, agid, spend, sales, orders, units, clicks]
+  for(var j=0;j<DB.asin_day.length;j++){
+    var x = DB.asin_day[j];                           // [asin, date, cid, agid, spend, sales, orders, units, clicks]
     if(!inRange(x[1]) || !acctOk(x[2])) continue;
     var v = a[x[0]] || (a[x[0]]={spend:0,sales:0,orders:0,units:0,clicks:0,camps:{},ags:{}});
     v.spend+=x[4]; v.sales+=x[5]; v.orders+=x[6]; v.units+=x[7]; v.clicks+=x[8];
@@ -509,10 +613,31 @@ function donut(parts,size){
 
 /* ---------- static panels ---------- */
 function renderStatic(){
-  $("#dateLbl").textContent = M.window_start + " → " + M.window_end;
+  $("#dateLbl").textContent = WIN.src==="reports" ? (WIN.start + " → " + WIN.end) : "—";
+  if($("#exTag")) $("#exTag").textContent =
+    WIN.src==="reports" ? "Uploaded Amazon reports" : "No reports loaded";
+  /* Never label a section with a source it is not actually reading. */
+  if($("#hCampSrc")) $("#hCampSrc").textContent = WIN.src==="reports"
+    ? "Campaign Performance — from uploaded reports"
+    : "Campaign Performance — from database snapshot";
+  if($("#uSrcNote")) $("#uSrcNote").innerHTML = WIN.src==="reports"
+    ? "The whole dashboard runs on the <strong>uploaded Amazon console exports</strong> ("+
+      esc(WIN.start)+" to "+esc(WIN.end)+"). The PostgreSQL snapshot ("+
+      '<span class="mono">'+esc(M.window_start)+" to "+esc(M.window_end)+
+      "</span>) is not mixed in anywhere, because its period and its definitions differ."
+    : "This section runs on the <strong>uploaded Amazon console exports</strong>. Every other "+
+      "section of this dashboard runs on the <strong>database snapshot</strong> ("+
+      '<span class="mono">'+esc(M.window_start)+" to "+esc(M.window_end)+
+      "</span>) &ndash; the two are never mixed, because their periods and definitions differ.";
   var steps = [
     ["#2f5fe0",1,"Set the ACoS cap","Campaign average ACoS at or below "+S.cap+"%. Same cap on every campaign.",1],
-    ["#12945f",2,"Pull the reports","Advertised Product and Business Report read live from PostgreSQL. Last "+M.settle_days+" days excluded.",1],
+    ["#12945f",2,"Pull the reports",
+      WIN.src==="reports"
+        ? "Advertised Product, Purchased Product and Business Report read from the uploaded exports, "+
+          WIN.start+" to "+WIN.end+
+          (RP? " ("+(upTypesLoaded().join(" + ")||"no ad type recorded")+")." : ".")
+        : "No reports loaded. Upload the Amazon exports to populate this dashboard.",
+      WIN.src==="reports"?1:0],
     ["#7c3aed",3,"List the target ASINs","Advertised ASINs in scope, enriched with their portfolio owner.",1],
     ["#ea7a12",4,"Split direct and indirect",
       RP ? "Computed from the uploaded Purchased and Advertised Product reports."
@@ -572,10 +697,14 @@ function fillSelect(el,opts,cur,allLabel){
 }
 function buildFilters(){
   fillSelect($("#fA"), M.accounts.map(function(a){return [a,a]}), S.acct, "All accounts");
-  var cs = Object.keys(D.campaigns).map(function(k){return [k, D.campaigns[k].name]})
+  /* The ad type is part of the label as well as the key, so a name used by both an SP and an SD
+     campaign gives two clearly different options instead of two identical-looking ones. */
+  var cs = Object.keys(DB.campaigns).map(function(k){
+              var c=DB.campaigns[k];
+              return [k, c.name + (c.type? " ("+c.type+")" : "")] })
             .sort(function(a,b){return a[1]<b[1]?-1:1});
   fillSelect($("#fC"), cs, S.camp, "All campaigns");
-  var ags = Object.keys(D.ad_groups).map(function(k){return [k, D.ad_groups[k]]})
+  var ags = Object.keys(DB.ad_groups).map(function(k){return [k, DB.ad_groups[k]]})
              .sort(function(a,b){return a[1]<b[1]?-1:1});
   fillSelect($("#fG"), ags.slice(0,3000), S.ag, "All ad groups");
   fillSelect($("#fR"), [["Keep","Keep"],["Monitor","Monitor"],["Optimise","Optimise"],["Investigate","Investigate"],["None","No activity"]], S.rec, "All recommendations");
@@ -583,8 +712,8 @@ function buildFilters(){
   for(var k in D.portfolio){ if(D.portfolio[k][1]) phs[D.portfolio[k][1]]=1; if(D.portfolio[k][0]) cats[D.portfolio[k][0]]=1 }
   var phl = Object.keys(phs).sort().map(function(p){return [p,p]});
   var ctl = Object.keys(cats).sort().map(function(c){return [c,c]});
-  $("#dFrom").value = S.from; $("#dFrom").min = M.window_start; $("#dFrom").max = M.window_end;
-  $("#dTo").value = S.to;     $("#dTo").min = M.window_start;   $("#dTo").max = M.window_end;
+  $("#dFrom").value = S.from; $("#dFrom").min = WIN.start; $("#dFrom").max = WIN.end;
+  $("#dTo").value = S.to;     $("#dTo").min = WIN.start;   $("#dTo").max = WIN.end;
   $("#tAcos").value = S.cap;
 }
 
@@ -592,7 +721,7 @@ function buildFilters(){
 function campRows(){
   var out=[];
   for(var cid in CAMP){
-    var c=CAMP[cid], meta=D.campaigns[cid]||{name:cid,acct:"?",type:"?"};
+    var c=CAMP[cid], meta=DB.campaigns[cid]||{name:cid,acct:"?",type:"?"};
     var ac=acosOf(c.spend,c.sales), act=action(ac,c.spend,c.sales);
     if(S.camp!=="all" && String(cid)!==String(S.camp)) continue;
     if(S.rec!=="all" && act!==S.rec) continue;
@@ -626,8 +755,15 @@ function renderOverview(){
   $("#kpis").innerHTML = cards.map(function(c){
     return '<div class="kpi" style="--c:'+c[0]+'"><span class="ic">'+c[1]+'</span><div style="min-width:0"><span>'+esc(c[2])+"</span><b>"+c[3]+"</b><small>"+esc(c[4])+"</small></div></div>";
   }).join("")+
-  '<div class="kpi na"><div style="min-width:0"><span>Direct vs Indirect Sales</span><b>N/A</b><small>needs the Purchased Product report</small></div><span class="dn">'+
-    donut([{v:1,c:"var(--line)"}],56)+"</span></div>";
+  (function(){
+    var sp=reportSplit();
+    if(!sp) return '<div class="kpi na"><div style="min-width:0"><span>Direct vs Indirect Sales</span><b>N/A</b><small>needs the Purchased Product report</small></div><span class="dn">'+
+      donut([{v:1,c:"var(--line)"}],56)+"</span></div>";
+    return '<div class="kpi" style="--c:#ea7a12"><div style="min-width:0"><span>Direct vs Indirect Sales</span><b>'+
+      money(sp.dir)+" / "+money(sp.ind)+"</b><small>"+
+      (sp.tot? (100*sp.ind/sp.tot).toFixed(1):"0")+"% indirect, from the reports</small></div>"+
+      '<span class="dn">'+donut([{v:sp.dir,c:"#17934f"},{v:sp.ind,c:"#ea7a12"}],56)+"</span></div>";
+  })();
 
   /* ACoS vs cap bars. Ordered by spend gap, not raw ACoS: a campaign at 300% ACoS on 2 pounds of
      spend matters far less than one at 40% on 500, and the gap is the number someone acts on.
@@ -682,10 +818,40 @@ function renderOverview(){
     var xc=crossAsin(xa, ASIN[xa].orders);
     if(xc.lo>0){ xn++; xlo+=xc.lo; xhi+=xc.hi }
   }
+  var spl=reportSplit();
   $("#sum").innerHTML =
-    '<div class="gap" style="border:0;background:none;padding:0"><h3><span class="tag">N/A</span> Split not computable</h3>'+
-    "<p>Total attributed sales of <b>"+money(k.sales)+"</b> across <b>"+num(k.orders)+
-    "</b> orders already include both direct and indirect sales, fused into one figure by Amazon. Separating them needs the Purchased Product report.</p>"+
+    '<div class="gap" style="border:0;background:none;padding:0">'+
+    (spl
+      /* The split IS computable once the exports are loaded: the Advertised Product report splits
+         its own 7 Day Total Sales into advertised-SKU and other-SKU sales. Orders are NOT split,
+         and must not be - only total and indirect orders are reported, and one order can contain
+         both the advertised ASIN and another, so the two halves overlap and never sum. */
+      ? '<h3><span class="tag a-Keep">Computed</span> Direct '+money(spl.dir)+" &middot; Indirect "+
+        money(spl.ind)+"</h3>"+
+        "<p>Of <b>"+money(spl.tot)+"</b> attributed sales, <b>"+
+        (spl.tot? (100*spl.ind/spl.tot).toFixed(1):"0")+"%</b> ("+money(spl.ind)+
+        ") were purchases of a <b>different</b> ASIN, straight from the uploaded Advertised Product "+
+        "report's advertised-SKU / other-SKU columns &ndash; never derived by subtraction. "+
+        "Direct and indirect <em>orders</em> stay unsplit: only total and indirect orders are "+
+        "reported, and one order can hold both the advertised ASIN and another, so the two halves "+
+        "overlap and never sum to the total.</p>"+
+        '<p class="note">The cross-ASIN bound below is not shown for uploaded reports: it needs the '+
+        "Business Report's <code>units_ordered</code> column, which the uploaded CSV does not carry. "+
+        "The Incoming and Outgoing ASIN tables name the purchased ASIN outright instead, which is "+
+        "stronger than any bound.</p>"+
+        /* Sponsored Display rows reach the total but can never reach the split, so the gap between
+           the two is stated here instead of being absorbed into "direct". */
+        (spl.noSplitRows
+          ? '<p class="note"><span class="tag a-Monitor">Partial</span> '+money(spl.noSplitTot)+
+            " of that total comes from "+num(spl.noSplitRows)+" Sponsored Display row(s), which "+
+            "report no advertised-SKU / other-SKU split at all. Those sales are counted in the "+
+            "total and excluded from both halves of the split &ndash; the split above covers the "+
+            money(spl.tot-spl.noSplitTot)+" that is reported with one. Filter Advertising Type to "+
+            "<strong>SP</strong> for a total that matches the split exactly.</p>"
+          : "")
+      : '<h3><span class="tag">N/A</span> Split not computable</h3>'+
+        "<p>Total attributed sales of <b>"+money(k.sales)+"</b> across <b>"+num(k.orders)+
+        "</b> orders already include both direct and indirect sales, fused into one figure by Amazon. Separating them needs the Purchased Product report.</p>")+
     (xn? '<h3 style="margin-top:12px"><span class="tag a-Monitor">Evidence</span> Potential Cross-ASIN Attribution &mdash; Review Required</h3>'+
       "<p><b>"+num(xn)+"</b> advertised ASINs had more attributed ad orders than their own Business Report units, so at least <b>"+
       num(xlo)+(xhi>xlo? "&ndash;"+num(xhi):"")+"</b> of the "+num(k.orders)+
@@ -735,13 +901,14 @@ function renderInsights(sel){
 /* ---------- CAMPAIGN PERFORMANCE ---------- */
 function renderCamp(){
   var all=campRows();
-  $("#tCamp").innerHTML = "<thead><tr><th>Campaign</th><th>Account</th><th>Type</th>"+
+  $("#tCamp").innerHTML = "<thead><tr><th>Campaign</th><th>Account</th>"+
+    '<th title="Sponsored Products or Sponsored Display. Campaigns are identified by account + ad type + name, so a name used by both products stays two campaigns.">Ad Type</th>'+
     '<th class="n">Spend ('+CUR+')</th><th class="n">Orders</th><th class="n">Sales ('+CUR+')</th>'+
     '<th class="n">Campaign ACoS</th><th>Cap status</th><th class="n">Max spend at cap ('+CUR+')</th>'+
     '<th class="n">Spend gap ('+CUR+')</th><th>Action</th></tr></thead><tbody>'+
     (all.length? all.map(function(r){
       var mx=r.sales*(S.cap/100), over = r.acos===null? r.spend>0 : r.acos>S.cap;
-      return "<tr><td>"+esc(r.name)+"</td><td>"+esc(r.acct)+"</td><td>"+esc(r.type)+
+      return "<tr><td>"+esc(r.name)+"</td><td>"+esc(r.acct)+"</td><td>"+adTag(r.type)+
         '</td><td class="n">'+money(r.spend)+'</td><td class="n">'+num(r.orders)+'</td><td class="n">'+money(r.sales)+
         '</td><td class="n">'+pc(r.acos)+"</td><td>"+
         (r.spend===0&&r.sales===0? '<span class="tag a-None">No activity</span>' :
@@ -755,11 +922,18 @@ function renderCamp(){
 function validationRows(){
   var out=[];
   for(var a in ASIN){
-    var v=ASIN[a], br=D.business[a];
-    var units = br? br[0] : null, bsales = br? br[1] : null;
+    var v=ASIN[a], br=DB.business[a];
+    /* units_ordered is the right comparator and the PostgreSQL snapshot carries it. The uploaded
+       Business Report CSV has no units column at all, so there the comparison falls back to Total
+       order items - documented as the closer comparator to orders - and never silently: the column
+       header and the status tag both name the basis actually used. */
+    var basis = !br ? null : (br[0]!==null ? "units" : (br[3]!==null ? "items" : null));
+    var units = basis==="units" ? br[0] : basis==="items" ? br[3] : null;
+    var bsales = br? br[1] : null;
     var diff = units===null? null : v.orders-units;
     out.push({a:a, orders:v.orders, spend:v.spend, sales:v.sales, units:units, bsales:bsales,
-              diff:diff, flag: units!==null && v.orders>units, nobr: units===null});
+              diff:diff, basis:basis, flag: units!==null && v.orders>units, nobr: !br,
+              nounits: !!br && basis===null});
   }
   return out;
 }
@@ -780,14 +954,22 @@ function renderPurchased(){
   var sl=all.slice((S.pageV-1)*per,S.pageV*per);
   $("#tPair").innerHTML = "<thead><tr>"+
     '<th>Advertised ASIN (ad clicked)</th><th>Purchased ASIN (bought)</th>'+
-    th("orders","Ad Orders",1,S.sortV,S.dirV)+th("units","Total Units Ordered",1,S.sortV,S.dirV)+
+    th("orders","Ad Orders",1,S.sortV,S.dirV)+th("units", WIN.src==="reports"? "Total Order Items" : "Total Units Ordered",1,S.sortV,S.dirV)+
     th("diff","Difference",1,S.sortV,S.dirV)+th("spend","Spend ("+CUR+")",1,S.sortV,S.dirV)+
     th("sales","Ad Sales ("+CUR+")",1,S.sortV,S.dirV)+"<th>Validation status</th></tr></thead><tbody>"+
     (sl.length? sl.map(function(r){
+      var cmp = r.basis==="items" ? "order items" : "units";
       var st = r.nobr ? '<span class="tag a-None">No Business Report row</span>'
-             : r.flag ? '<span class="tag a-Optimise">Review — ad orders exceed units</span>'
+             : r.nounits ? '<span class="tag a-None">No comparable column in this report</span>'
+             : r.flag ? '<span class="tag a-Optimise">Review — ad orders exceed '+cmp+"</span>"
                       : '<span class="tag a-Keep">Within tolerance</span>';
-      return '<tr><td class="mono">'+esc(r.a)+'</td><td class="note">N/A — report not ingested</td>'+
+      /* With the exports loaded the purchased ASIN is known, but at a different grain: one
+         advertised ASIN can sell many purchased ASINs, so this row points at the tables that list
+         them one per line rather than cramming or inventing a single value. */
+      var pur = WIN.src==="reports"
+        ? '<a class="linkb" href="#overview" style="float:none;padding:0">see ASIN tables</a>'
+        : '<span class="note">N/A — report not ingested</span>';
+      return '<tr><td class="mono">'+esc(r.a)+"</td><td>"+pur+"</td>"+
         '<td class="n">'+num(r.orders)+'</td><td class="n">'+(r.units===null?'<span class="note">N/A</span>':num(r.units))+
         '</td><td class="n">'+(r.diff===null?'<span class="note">N/A</span>':(r.diff>0?"+":"")+num(r.diff))+
         '</td><td class="n">'+money(r.spend)+'</td><td class="n">'+money(r.sales)+"</td><td>"+st+"</td></tr>";
@@ -872,42 +1054,77 @@ function numOf(v){ if(v==null||v==="") return 0;
 
 /* Map a parsed sheet onto the same row shape read_reports.py produces, so the dashboard code
    below does not care whether a figure came from Python or from a file dropped in the browser. */
+/* Report types, each mapped from the column names its own export actually uses. Verified against
+   the real files on 2026-10-20 - see README "Sponsored Display field mapping".
+
+   SP and SD do NOT share a mapping and must never be assumed to:
+     * SP attributes over 7 days; SD over 14 days, and SD's cross-ASIN metric is called
+       "Brand Halo" rather than "Other SKU".
+     * the SP Advertised Product export splits 7 Day Total Sales into Advertised SKU (direct) and
+       Other SKU (indirect). The SD Advertised Product export carries NO such split - its 34
+       columns hold Total, New-to-brand and click-attributed variants only - so dir/ind are null
+       here, meaning "not provided by this report", and every figure derived from them says so
+       instead of showing a zero or subtracting one side from the other.
+     * neither SD export carries a campaign id, so campaign identity falls back to the campaign
+       NAME, scoped by account and ad type. That fallback is labelled wherever it is used. */
+var KIND={
+  purchased:   {t:"SP", fam:"purchased",  win:"7 day Other SKU",
+                o:"7 Day Other SKU Orders (#)", u:"7 Day Other SKU Units (#)",
+                s:"7 Day Other SKU Sales"},
+  sdpurchased: {t:"SD", fam:"purchased",  win:"14 day Brand Halo",
+                o:"14 Day Brand Halo ASIN Orders (#)", u:"14 Day Brand Halo ASIN Units (#)",
+                s:"14 Day Brand Halo ASIN Sales"},
+  advertised:  {t:"SP", fam:"advertised", win:"7 day",
+                tot:"7 Day Total Sales", ord:"7 Day Total Orders (#)",
+                un:"7 Day Total Units (#)", dir:"7 Day Advertised SKU Sales",
+                ind:"7 Day Other SKU Sales", dun:"7 Day Advertised SKU Units (#)",
+                iun:"7 Day Other SKU Units (#)"},
+  sdadvertised:{t:"SD", fam:"advertised", win:"14 day",
+                tot:"14 Day Total Sales", ord:"14 Day Total Orders (#)",
+                un:"14 Day Total Units (#)", dir:null, ind:null, dun:null, iun:null},
+  business:    {fam:"business"}
+};
 var COLS={
   purchased:["Advertised ASIN","Purchased ASIN","7 Day Other SKU Sales"],
   advertised:["Advertised ASIN","Spend","7 Day Total Sales"],
+  sdpurchased:["Advertised ASIN","Purchased ASIN","14 Day Brand Halo ASIN Sales"],
+  sdadvertised:["Advertised ASIN","Spend","14 Day Total Sales"],
   business:["(Child) ASIN"]
 };
 function mapRows(cells, kind, account){
   if(!cells.length) throw new Error("file is empty");
+  var K=KIND[kind]; if(!K) throw new Error("unknown report type: "+kind);
   var hdr=cells[0].map(function(h){return String(h==null?"":h).trim()});
   var ix={}; hdr.forEach(function(h,i){ ix[h]=i });
   var need=COLS[kind].filter(function(c){ return !(c in ix) });
   if(need.length) throw new Error("missing column(s): "+need.join(", "));
-  var g=function(r,k){ return r[ix[k]] };
+  var g=function(r,k){ return k==null? undefined : r[ix[k]] };
+  /* A metric the report does not define stays null. numOf would turn it into 0, and a 0 is a
+     measurement - it would read as "no sales" where the truth is "not reported". */
+  var opt=function(r,k){ return k==null? null : numOf(g(r,k)) };
   var date=function(r,k){ var v=g(r,k); if(v==null||v==="") return null;
     if(/^\d+(\.\d+)?$/.test(String(v))) return serialDate(parseFloat(v));
     return String(v).slice(0,10) };
   var out=[];
   for(var i=1;i<cells.length;i++){
     var r=cells[i]; if(!r||!r.length) continue;
-    if(kind==="purchased"){
+    if(K.fam==="purchased"){
       if(!g(r,"Advertised ASIN")||!g(r,"Purchased ASIN")) continue;
-      out.push({acct:account, sd:date(r,"Start Date"), ed:date(r,"End Date"),
+      out.push({acct:account, t:K.t, win:K.win, sd:date(r,"Start Date"), ed:date(r,"End Date"),
         camp:g(r,"Campaign Name")||"", ag:g(r,"Ad Group Name")||"",
         adv:String(g(r,"Advertised ASIN")).trim(), pur:String(g(r,"Purchased ASIN")).trim(),
         sku:g(r,"Advertised SKU")||"", tgt:g(r,"Targeting")||"", mt:g(r,"Match Type")||"",
-        cur:g(r,"Currency")||"", u:numOf(g(r,"7 Day Other SKU Units (#)")),
-        o:numOf(g(r,"7 Day Other SKU Orders (#)")), s:numOf(g(r,"7 Day Other SKU Sales"))});
-    } else if(kind==="advertised"){
+        pf:g(r,"Portfolio name")||"", cur:g(r,"Currency")||"",
+        u:numOf(g(r,K.u)), o:numOf(g(r,K.o)), s:numOf(g(r,K.s))});
+    } else if(K.fam==="advertised"){
       if(!g(r,"Advertised ASIN")) continue;
-      out.push({acct:account, sd:date(r,"Start Date"), ed:date(r,"End Date"),
+      out.push({acct:account, t:K.t, win:K.win, sd:date(r,"Start Date"), ed:date(r,"End Date"),
         camp:g(r,"Campaign Name")||"", ag:g(r,"Ad Group Name")||"",
         adv:String(g(r,"Advertised ASIN")).trim(), sku:g(r,"Advertised SKU")||"",
-        cur:g(r,"Currency")||"", imp:numOf(g(r,"Impressions")), clk:numOf(g(r,"Clicks")),
-        spend:numOf(g(r,"Spend")), tot:numOf(g(r,"7 Day Total Sales")),
-        dir:numOf(g(r,"7 Day Advertised SKU Sales")), ind:numOf(g(r,"7 Day Other SKU Sales")),
-        ord:numOf(g(r,"7 Day Total Orders (#)")), un:numOf(g(r,"7 Day Total Units (#)")),
-        dun:numOf(g(r,"7 Day Advertised SKU Units (#)")), iun:numOf(g(r,"7 Day Other SKU Units (#)"))});
+        pf:g(r,"Portfolio name")||"", cur:g(r,"Currency")||"",
+        imp:numOf(g(r,"Impressions")), clk:numOf(g(r,"Clicks")), spend:numOf(g(r,"Spend")),
+        tot:numOf(g(r,K.tot)), ord:numOf(g(r,K.ord)), un:numOf(g(r,K.un)),
+        dir:opt(r,K.dir), ind:opt(r,K.ind), dun:opt(r,K.dun), iun:opt(r,K.iun)});
     } else {
       var a=String(g(r,"(Child) ASIN")||"").trim(); if(!a) continue;
       out.push({acct:account, asin:a, sales:numOf(g(r,"Ordered Product Sales")),
@@ -927,6 +1144,10 @@ function mapRows(cells, kind, account){
    against a purchased ASIN. */
 var UP = {mode:"db", range:"full", from:null, to:null, acct:"all", q:"", sale:"all",
           camp:"all", ag:"all", per:50, page:1, targets:[],
+          /* Advertising Type: "all" (SP + SD), "SP" or "SD". One filter, applied by upTypeOk in
+             every split the page takes, so no view can disagree with another about which ad
+             products are in scope. */
+          adt:"all",
           /* Incoming Indirect Sales keeps its own page number so the two paginations never
              move each other. */
           iPer:25, iPage:1,
@@ -971,12 +1192,77 @@ function upCatOkOf(asin){
 }
 function upCatOk(r){ return upCatOkOf(r.adv) }
 
+/* ---------- advertising type (SP / SD) ----------
+   Sponsored Products and Sponsored Display are different products with different attribution
+   models, so they are kept separate end to end: a row carries its own type from the file it was
+   parsed from, every aggregation key includes that type, and this one predicate is what the
+   Advertising Type filter moves. A campaign name that appears under both types is TWO campaigns -
+   the warehouse holds a real example ("Cables", SP and SD) - so merging on name alone would add
+   two products' spend together. */
+var AD_TYPES={SP:"Sponsored Products", SD:"Sponsored Display"};
+function adTypeOf(r){ return r && r.t ? r.t : "SP" }
+function upTypeOk(r){
+  if(!UP.adt || UP.adt==="all") return true;
+  return adTypeOf(r)===UP.adt;
+}
+/* Which ad types the current upload actually holds, in a stable order. */
+function upTypesLoaded(){
+  var s={};
+  (RP && RP.advertised || []).forEach(function(r){ s[adTypeOf(r)]=1 });
+  (RP && RP.purchased || []).forEach(function(r){ s[adTypeOf(r)]=1 });
+  return ["SP","SD"].filter(function(t){ return s[t] });
+}
+/* What each uploaded ad type actually covers: its own reporting period, row counts and the
+   attribution window its columns are named after. The periods are detected per type, because SP
+   and SD are exported separately and nothing guarantees the same date range or the same window. */
+function upTypeWindows(){
+  var out={};
+  function add(r,fam){
+    var t=adTypeOf(r), e=out[t]||(out[t]={rows:0,adv:0,pur:0,start:null,end:null,win:null,wins:{}});
+    e.rows++; e[fam==="advertised"?"adv":"pur"]++;
+    if(r.sd && (!e.start || r.sd<e.start)) e.start=r.sd;
+    if(r.ed && (!e.end || r.ed>e.end)) e.end=r.ed;
+    if(r.win){ e.wins[r.win]=1; e.win=Object.keys(e.wins).join(" / ") }
+  }
+  (RP && RP.advertised || []).forEach(function(r){ add(r,"advertised") });
+  (RP && RP.purchased || []).forEach(function(r){ add(r,"purchased") });
+  return out;
+}
+
+/* SP and SD figures are NOT the same measurement. Where both are loaded and the page is showing
+   them together, it says so rather than letting a 7-day number be added to a 14-day one in
+   silence. The same goes for reporting periods that do not line up. */
+function upTypeWarning(){
+  var tl=upTypesLoaded(); if(tl.length<2 || UP.adt!=="all") return "";
+  var w=upTypeWindows(), msgs=[];
+  var wins=tl.map(function(t){ return (w[t]&&w[t].win)||"unstated" });
+  if(new Set(wins).size>1)
+    msgs.push("<strong>Different attribution windows:</strong> "+tl.map(function(t,i){
+      return esc(t)+" reports a "+esc(wins[i])+" window"}).join(", ")+
+      ". Totals that add them together are sums of differently defined metrics, so Sponsored "+
+      "Display figures are labelled with their own window wherever they appear. Filter to one "+
+      "Advertising Type for a single-definition view.");
+  var per=tl.map(function(t){ return (w[t]&&w[t].start)+"→"+(w[t]&&w[t].end) });
+  if(new Set(per).size>1)
+    msgs.push("<strong>Different reporting periods:</strong> "+tl.map(function(t){
+      var x=w[t]||{}; return esc(t)+" "+esc(x.start||"—")+" to "+esc(x.end||"—")}).join(", ")+
+      ". Only rows contained by the selected period are counted, so the shorter export limits "+
+      "what can be compared.");
+  return msgs.length? '<span class="tag a-Monitor">Check</span> '+msgs.join("<br>") : "";
+}
+
+function adTag(t){
+  if(!t) return '<span class="note" title="This source does not record the advertising type">—</span>';
+  return '<span class="tag '+(t==="SD"?"a-Monitor":"a-Keep")+'" title="'+esc(AD_TYPES[t]||t)+
+         '">'+esc(t)+"</span>";
+}
+
 /* Split rows into counted / unallocatable for the selected window. */
 function upSplit(kind){
   var w=upWindow(), inc=[], un=[];
-  (RP[kind]||[]).forEach(function(r){
+  ((RP && RP[kind]) || []).forEach(function(r){
     if(UP.acct!=="all" && r.acct!==UP.acct) return;
-    if(kind!=="business" && (!upTargetOk(r) || !upCatOk(r))) return;
+    if(kind!=="business" && (!upTargetOk(r) || !upCatOk(r) || !upTypeOk(r))) return;
     if(!w){ inc.push(r); return }
     if(r.sd>=w.from && r.ed<=w.to) inc.push(r);
     else if(!(r.ed<w.from || r.sd>w.to)) un.push(r);
@@ -984,13 +1270,25 @@ function upSplit(kind){
   return {inc:inc, un:un, w:w};
 }
 
+/* dir/ind are null on any row whose report does not define the own/other split - every Sponsored
+   Display row. They are summed over the rows that DO define them and the rest are counted, so the
+   page can say "£x of sales come from rows that report no split" instead of quietly treating a
+   missing split as zero indirect sales. */
 function upTotals(){
   var a=upSplit("advertised"), p=upSplit("purchased");
-  var t={spend:0,tot:0,dir:0,ind:0,ord:0,iord:0,isales:0,unSpend:0,unRows:a.un.length};
-  a.inc.forEach(function(r){ t.spend+=r.spend; t.tot+=r.tot; t.dir+=r.dir; t.ind+=r.ind; t.ord+=r.ord });
+  var t={spend:0,tot:0,dir:0,ind:0,ord:0,iord:0,isales:0,unSpend:0,unRows:a.un.length,
+         splitTot:0, noSplitRows:0, noSplitTot:0, noSplitSpend:0, types:{}};
+  a.inc.forEach(function(r){
+    t.spend+=r.spend; t.tot+=r.tot; t.ord+=r.ord;
+    t.types[adTypeOf(r)]=1;
+    if(r.dir==null || r.ind==null){ t.noSplitRows++; t.noSplitTot+=r.tot; t.noSplitSpend+=r.spend }
+    else { t.dir+=r.dir; t.ind+=r.ind; t.splitTot+=r.tot }
+  });
   a.un.forEach(function(r){ t.unSpend+=r.spend });
-  p.inc.forEach(function(r){ t.iord+=r.o; t.isales+=r.s });
+  p.inc.forEach(function(r){ t.iord+=r.o; t.isales+=r.s; t.types[adTypeOf(r)]=1 });
   t.pairs=p.inc; t.unPairs=p.un.length; t.w=a.w;
+  /* true when no loaded row defines the split at all, so a split figure would be entirely made up */
+  t.splitKnown = t.splitTot>0 || (t.noSplitRows===0 && a.inc.length>0);
   return t;
 }
 
@@ -1006,8 +1304,22 @@ function upCoverage(){
     return "<tr><td>"+esc(a)+'</td><td class="n">'+num(q.purchased)+'</td><td class="n">'+num(q.advertised)+
       '</td><td class="n">'+num(q.business)+"</td><td>"+(q.advertised? '<span class="tag a-Keep">ad reports present</span>':'<span class="tag a-None">no ad reports</span>')+"</td></tr>";
   }).join("");
+  /* Per advertising type, because SP and SD are separate exports: each has its own detected
+     period, its own row counts and its own attribution window, and none of that may be inferred
+     from the other. */
+  var tw=upTypeWindows();
+  var trows=upTypesLoaded().map(function(x){
+    var q=tw[x];
+    return "<tr><td>"+adTag(x)+" "+esc(AD_TYPES[x])+'</td><td class="n">'+num(q.pur)+
+      '</td><td class="n">'+num(q.adv)+"</td><td>"+esc(q.start||"—")+" &ndash; "+esc(q.end||"—")+
+      "</td><td>"+esc(q.win||"not stated by the report")+"</td></tr>";
+  }).join("");
   el.innerHTML =
     '<div class="tw"><table><thead><tr><th>Account</th><th class="n">Purchased rows</th><th class="n">Advertised rows</th><th class="n">Business rows</th><th>Coverage</th></tr></thead><tbody>'+rows+"</tbody></table></div>"+
+    (trows? '<div class="tw" style="margin-top:8px"><table><thead><tr><th>Advertising type</th>'+
+      '<th class="n">Purchased rows</th><th class="n">Advertised rows</th><th>Detected period</th>'+
+      "<th>Attribution window</th></tr></thead><tbody>"+trows+"</tbody></table></div>" : "")+
+    (upTypeWarning()? '<div class="msg" style="margin-top:8px">'+upTypeWarning()+"</div>" : "")+
     '<p class="note" style="margin-top:8px"><strong>Report Period: '+esc(c.native_period.start)+" &ndash; "+esc(c.native_period.end)+
     '</strong> &middot; Granularity <strong>'+gran+'</strong> &middot; Filter '+(w?esc(w.from)+" &ndash; "+esc(w.to):"—")+
     ' &middot; Calculation status <strong>'+status+"</strong></p>"+
@@ -1019,12 +1331,23 @@ function upCoverage(){
 
 function upRenderKpi(){
   var el=$("#uKpi"); if(!el) return;
+  if(!RP){ el.innerHTML='<p class="note">No Amazon reports are loaded.</p>'; return }
   var t=upTotals(), acos=acosOf(t.spend,t.tot), own=acosOf(t.spend,t.dir);
+  /* With Sponsored Display in scope the split tiles describe only the rows that report a split,
+     and say so on the tile, rather than dividing a mixed total by a Sponsored-Products-only
+     numerator and presenting the result as the whole picture. */
+  var mixed = t.noSplitRows>0;
+  var splitBase = t.splitTot;
+  var sub = function(v){ return (splitBase? (100*v/splitBase).toFixed(1):"0")+"% of "+
+                                (mixed? "split-reporting sales" : "total") };
   el.innerHTML=[
     ["#1f5fe0","Spend",money(t.spend),num(t.ord)+" attributed orders"],
-    ["#17934f","Direct sales",money(t.dir),(t.tot? (100*t.dir/t.tot).toFixed(1):"0")+"% of total"],
-    ["#ea7a12","Indirect sales",money(t.ind),(t.tot? (100*t.ind/t.tot).toFixed(1):"0")+"% of total"],
-    ["#b42318","ACoS (all / own)",pc(acos).replace(/<[^>]+>/g,"")+" / "+pc(own).replace(/<[^>]+>/g,""),"gap "+money(t.spend-t.tot*(S.cap/100))]
+    ["#17934f","Direct sales",(splitBase?money(t.dir):"N/A"),
+      splitBase? sub(t.dir) : "not reported by these reports"],
+    ["#ea7a12","Indirect sales",(splitBase?money(t.ind):"N/A"),
+      splitBase? sub(t.ind) : "not reported by these reports"],
+    ["#b42318","ACoS (all / own)",pc(acos).replace(/<[^>]+>/g,"")+" / "+
+      (splitBase? pc(own).replace(/<[^>]+>/g,"") : "N/A"),"gap "+money(t.spend-t.tot*(S.cap/100))]
   ].map(function(c){
     return '<div class="kpi" style="--c:'+c[0]+'"><div style="min-width:0"><span>'+esc(c[1])+"</span><b>"+c[2]+"</b><small>"+esc(c[3])+"</small></div></div>";
   }).join("");
@@ -1033,7 +1356,8 @@ function upRenderKpi(){
 function upPairRows(){
   var t=upTotals(), out=t.pairs.map(function(r){
     var type = r.adv===r.pur ? "Direct" : "Indirect";
-    return {adv:r.adv, pur:r.pur, type:type, o:r.o, s:r.s, camp:r.camp||null, ag:r.ag||null, acct:r.acct};
+    return {adv:r.adv, pur:r.pur, type:type, t:adTypeOf(r), o:r.o, s:r.s,
+            camp:r.camp||null, ag:r.ag||null, acct:r.acct};
   });
   return out.filter(function(r){
     if(UP.sale!=="all" && r.type!==UP.sale) return false;
@@ -1056,7 +1380,8 @@ function upRenderTable(){
     (sl.length? sl.map(function(r){
       return '<tr><td class="mono">'+esc(r.adv)+'</td><td class="mono">'+esc(r.pur)+"</td><td>"+
         (r.type==="Indirect"?'<span class="tag a-Optimise">Indirect</span>':'<span class="tag a-Keep">Direct</span>')+
-        "</td><td>"+esc(r.acct)+"</td><td>"+(r.camp?esc(r.camp):'<span class="note">Not provided by report</span>')+
+        "</td><td>"+esc(r.acct)+'</td><td title="'+esc(AD_TYPES[r.t]||r.t||"")+'">'+
+        (r.camp?esc(r.camp):'<span class="note">Not provided by report</span>')+
         "</td><td>"+(r.ag?esc(r.ag):'<span class="note">Not provided by report</span>')+
         '</td><td class="n">'+num(r.o)+'</td><td class="n">'+money(r.s)+
         '</td><td class="n note" title="Spend belongs to the advertised-product grain and is never repeated per purchased ASIN">N/A</td></tr>';
@@ -1067,7 +1392,6 @@ function upRenderTable(){
 function upFill(){
   if(!RP) return;
   var nat=upNative();
-  if($("#uDbWin")) $("#uDbWin").textContent = M.window_start+" to "+M.window_end;
   /* no "all" option on a range picker, so this is set directly rather than via fillSelect */
   $("#uRange").innerHTML = [["full","Full Uploaded Period"],["7","Last 7 Available Days"],
     ["14","Last 14 Available Days"],["pdf","PDF-Compliant (exclude latest 7 days)"],
@@ -1076,6 +1400,23 @@ function upFill(){
     }).join("");
   fillSelect($("#uAcct"), RP.meta.accounts.map(function(a){return [a,a]}), UP.acct, "All Accounts");
   if($("#uAcct2")) fillSelect($("#uAcct2"), RP.meta.accounts.map(function(a){return [a,a]}), UP.acct, "All Accounts");
+  /* Advertising Type lists only the types actually uploaded, so the picker never offers a filter
+     that would empty every table. Both copies of the control show the same state. */
+  var tl=upTypesLoaded();
+  var tOpts=tl.map(function(t){ return [t, AD_TYPES[t]+" ("+t+")"] });
+  if($("#uAdt")) fillSelect($("#uAdt"), tOpts, UP.adt, "All ("+(tl.join(" + ")||"SP + SD")+")");
+  if($("#uAdt2")) fillSelect($("#uAdt2"), tOpts, UP.adt, "All ("+(tl.join(" + ")||"SP + SD")+")");
+  /* One compact line here. The per-type periods, windows and any incompatibility warning are
+     spelled out in the coverage card under Indirect Sales Report, which is where there is room
+     for them - this panel stays the height it was before the two new sections were added. */
+  if($("#uAdtNote")){
+    var w=upTypeWindows();
+    $("#uAdtNote").innerHTML = tl.length
+      ? tl.map(function(t){ var x=w[t]||{};
+          return "<strong>"+esc(t)+"</strong> "+num(x.rows||0)+" rows &middot; "+
+                 esc((x.win||"window n/a").split(" ").slice(0,2).join(" ")); }).join(" &middot; ")
+      : "No advertising reports loaded.";
+  }
   if($("#uCat")){
     var cats={};
     (RP.advertised||[]).forEach(function(r){ if(UP.acct==="all"||r.acct===UP.acct) cats[upCatOf(r.adv)]=1 });
@@ -1101,6 +1442,9 @@ function upTargetUniverse(){
   (RP && RP.advertised || []).forEach(function(r){
     if(UP.acct!=="all" && r.acct!==UP.acct) return;
     if(UP.cat && UP.cat!=="all" && upCatOf(r.adv)!==UP.cat) return;
+    /* Filtering to one advertising type narrows the picker to the ASINs that product actually
+       advertised, so the list can never offer a target that the filtered data cannot explain. */
+    if(!upTypeOk(r)) return;
     if(!seen[r.adv]){ seen[r.adv]=1; out.push(r.adv) }
   });
   return out.sort();
@@ -1112,22 +1456,65 @@ var UACT=null;
 function upActivity(){
   if(UACT) return UACT;
   var m={};
-  function get(a){ return m[a] || (m[a]={spend:0,sales:0,imp:0,clk:0,pur:0}) }
+  function get(a){ return m[a] || (m[a]={spend:0,sales:0,imp:0,clk:0,pur:0,types:{}}) }
+  /* Scoped to the Advertising Type filter, so "no activity" means no activity in what is being
+     analysed - an ASIN that only ever ran Sponsored Display is dormant in an SP-only view, and
+     saying otherwise would mark it active while every table shows it zero. */
   (RP && RP.advertised || []).forEach(function(r){
+    if(!upTypeOk(r)) return;
     var e=get(r.adv); e.spend+=r.spend; e.sales+=r.tot; e.imp+=r.imp; e.clk+=r.clk;
+    e.types[adTypeOf(r)]=1;
   });
-  (RP && RP.purchased || []).forEach(function(r){ get(r.adv).pur++ });
+  (RP && RP.purchased || []).forEach(function(r){
+    if(!upTypeOk(r)) return;
+    var e=get(r.adv); e.pur++; e.types[adTypeOf(r)]=1;
+  });
   UACT=m; return m;
 }
 function upDormant(a){
   var e=upActivity()[a];
   return !e || (e.spend===0 && e.sales===0);
 }
+/* Remove one target ASIN and re-run everything that depends on the selection. */
+function untarget(a){
+  var i=UP.targets.indexOf(a);
+  if(i<0) return;
+  UP.targets.splice(i,1);
+  UP.page=1; UP.oPage=1; UP.pageA=1; UP.iPage=1;
+  upTargetsNote(); upRender(); renderTargetList(); rebuildDb();
+}
+
+/* The selected ASINs as removable chips, always on screen. Without this the selection is
+   invisible: the list below is capped at 200 of thousands of advertised ASINs, so a ticked ASIN
+   drops out of view the moment the search box is cleared and there is no checkbox left to untick -
+   the dashboard stays filtered to an ASIN the user can no longer see or remove. */
+function renderTargetChips(){
+  var el=$("#uTgtChips"); if(!el) return;
+  if(!UP.targets.length){ el.innerHTML=""; return }
+  el.innerHTML = UP.targets.map(function(a){
+    return '<span class="tag a-Keep" style="display:inline-flex;gap:3px;align-items:center">'+
+      '<span class="mono">'+esc(a)+"</span>"+
+      '<button type="button" data-untgt="'+esc(a)+'" aria-label="Remove '+esc(a)+'" '+
+      'title="Remove this target ASIN" style="border:0;background:none;cursor:pointer;'+
+      'font:inherit;line-height:1;padding:0 1px;color:inherit">&times;</button></span>';
+  }).join("");
+  el.querySelectorAll("button[data-untgt]").forEach(function(b){
+    b.onclick=function(){ untarget(b.dataset.untgt) };
+  });
+}
+
 function renderTargetList(){
+  renderTargetChips();
   var box=$("#uTgtList"); if(!box) return;
   var all=upTargetUniverse();
   var q=(UP.tgtQ||"").toUpperCase();
   var hits=q? all.filter(function(a){ return a.indexOf(q)>=0 }) : all;
+  /* Selected ASINs are pinned to the front, so a ticked one is always reachable for unticking
+     even when the 200-row cap would otherwise hide it. */
+  var sel={}; UP.targets.forEach(function(a){ sel[a]=1 });
+  var on=[], off=[];
+  hits.forEach(function(a){ (sel[a]? on : off).push(a) });
+  hits = on.concat(off);
   var CAP=200, shown=hits.slice(0,CAP);
   box.innerHTML = shown.length
     ? shown.map(function(a){
@@ -1147,7 +1534,7 @@ function renderTargetList(){
       var a=c.dataset.tgt, i=UP.targets.indexOf(a);
       if(c.checked){ if(i<0) UP.targets.push(a) } else if(i>=0) UP.targets.splice(i,1);
       UP.page=1; UP.oPage=1; UP.pageA=1; UP.iPage=1;
-      upTargetsNote(); upRender(); renderTargetList();
+      upTargetsNote(); upRender(); renderTargetList(); rebuildDb();
     };
   });
 }
@@ -1192,7 +1579,9 @@ function renderUpOverview(){
   $("#uOvNote").innerHTML="Report Period <strong>"+esc(RP.meta.coverage.native_period.start)+" &ndash; "+
     esc(RP.meta.coverage.native_period.end)+"</strong> &middot; showing <strong>"+esc(w?w.label:"—")+
     "</strong> ("+esc(w?w.from:"")+" &ndash; "+esc(w?w.to:"")+") &middot; account <strong>"+
-    esc(UP.acct==="all"?"All Accounts":UP.acct)+"</strong>"+
+    esc(UP.acct==="all"?"All Accounts":UP.acct)+"</strong> &middot; advertising type <strong>"+
+    esc(UP.adt==="all"? "All ("+(upTypesLoaded().join(" + ")||"none loaded")+")"
+                      : (AD_TYPES[UP.adt]||UP.adt))+"</strong>"+
     (t.unRows? " &middot; <strong>Partial</strong>: "+num(t.unRows)+" rows worth "+money(t.unSpend)+
       " overlap this period without being contained by it and are excluded rather than prorated." : " &middot; <strong>Exact</strong>")+
     /* A zero row is a real answer, not a failure - say which, so nobody reads it as a broken page. */
@@ -1205,12 +1594,20 @@ function renderUpOverview(){
         num(Object.keys(upActivity()).filter(upDormant).length)+" of "+num(Object.keys(upActivity()).length)+
         " advertised ASINs are dormant like this &ndash; the picker marks them <em>no activity</em>."
       : "");
+  var tl=upTypesLoaded();
+  var scope = UP.adt==="all" ? (tl.join(" + ")||"—") : UP.adt;
   $("#uOvKpi").innerHTML=[
-    ["#17934f","Total Sales (Attributed)",money(t.tot),"direct + indirect"],
-    ["#1f5fe0","Total Orders (Attributed)",num(t.ord),"direct + indirect"],
-    ["#17703f","Total Spend",money(t.spend),"Advertised Product report"],
+    ["#17934f","Total Sales (Attributed)",money(t.tot),scope+" attributed sales"],
+    ["#1f5fe0","Total Orders (Attributed)",num(t.ord),scope+" attributed orders"],
+    ["#17703f","Total Spend",money(t.spend),"Advertised Product report ("+scope+")"],
     ["#b42318","Overall ACoS",pc(acos).replace(/<[^>]+>/g,""),(acos!==null&&acos>S.cap?"Above ":"Within ")+S.cap+"% cap"],
-    ["#ea7a12","Indirect Sales Share",(t.tot?(100*t.ind/t.tot).toFixed(1):"0")+"%",money(t.ind)+" of "+money(t.tot)]
+    /* The share is computed over the sales that actually report a split. Dividing the
+       Sponsored-Products-only indirect figure by a total that includes Sponsored Display would
+       understate the share and hide that SD reports no split at all. */
+    ["#ea7a12","Indirect Sales Share",
+      (t.splitTot? (100*t.ind/t.splitTot).toFixed(1)+"%" : "N/A"),
+      t.splitTot? money(t.ind)+" of "+money(t.splitTot)+(t.noSplitRows? " (split-reporting sales only)":"")
+                : "no loaded report splits own from other sales"]
   ].map(function(c){
     return '<div class="kpi" style="--c:'+c[0]+'"><div style="min-width:0"><span>'+esc(c[1])+"</span><b>"+c[2]+"</b><small>"+esc(c[3])+"</small></div></div>";
   }).join("");
@@ -1239,34 +1636,41 @@ function brItemsMap(){
 function upAliRows(){
   var p=upSplit("purchased").inc, a=upSplit("advertised").inc;
   var spendBy={}, ordBy={}, relOrd={}, br=brItemsMap();
-  a.forEach(function(r){ spendBy[r.adv]=(spendBy[r.adv]||0)+r.spend });
+  /* Spend is allocated only within its own advertising product: an SD campaign's spend can never
+     be shared out over orders an SP campaign produced, and vice versa. */
+  function sk(r){ return adTypeOf(r)+"\u0000"+r.adv }
+  a.forEach(function(r){ spendBy[sk(r)]=(spendBy[sk(r)]||0)+r.spend });
   p.forEach(function(r){
-    ordBy[r.adv]=(ordBy[r.adv]||0)+r.o;
+    ordBy[sk(r)]=(ordBy[sk(r)]||0)+r.o;
     /* attributed orders for the whole relationship across the selected period, since the export
        can carry one row per day for the same campaign/ad group/advertised/purchased combination */
-    var rk=[r.acct,r.camp,r.ag,r.adv,r.pur].join("\u0000");
+    var rk=[r.acct,adTypeOf(r),r.camp,r.ag,r.adv,r.pur].join("\u0000");
     relOrd[rk]=(relOrd[rk]||0)+r.o;
   });
   /* One row per (account, campaign, ad group, advertised ASIN, purchased ASIN). The export can
      split the same relationship across several date spans - 4 of these 444 rows do - so they are
      summed into a single line instead of appearing twice. Rows that merely share an advertised
      ASIN are NOT merged: a different purchased ASIN is a different fact, not a duplicate. */
+  /* The ad type is part of the grain. The same advertised ASIN selling the same purchased ASIN
+     through an SP ad and through an SD ad is two genuine relationships from two different reports,
+     with two different attribution windows - collapsing them would merge a 7-day figure with a
+     14-day one and show one relationship where two exist. */
   var g={};
   p.forEach(function(r){
-    var k=[r.acct,r.camp,r.ag,r.adv,r.pur].join("\u0000");
+    var k=[r.acct,adTypeOf(r),r.camp,r.ag,r.adv,r.pur].join("\u0000");
     var e=g[k];
-    if(!e){ e=g[k]={acct:r.acct, camp:r.camp, ag:r.ag, adv:r.adv, pur:r.pur,
-                    o:0, s:0, parts:0, sd:r.sd, ed:r.ed}; }
+    if(!e){ e=g[k]={acct:r.acct, t:adTypeOf(r), win:r.win||null, camp:r.camp, ag:r.ag,
+                    adv:r.adv, pur:r.pur, o:0, s:0, parts:0, sd:r.sd, ed:r.ed}; }
     e.o+=r.o; e.s+=r.s; e.parts++;
     if(r.sd && r.sd<e.sd) e.sd=r.sd;
     if(r.ed && r.ed>e.ed) e.ed=r.ed;
   });
   return Object.keys(g).map(function(k){
-    var r=g[k];
-    var share = ordBy[r.adv]>0 ? (spendBy[r.adv]||0)*(r.o/ordBy[r.adv]) : 0;
+    var r=g[k], ak=r.t+"\u0000"+r.adv;
+    var share = ordBy[ak]>0 ? (spendBy[ak]||0)*(r.o/ordBy[ak]) : 0;
     var ac = r.s>0 ? share/r.s*100 : null;
     var bk = r.acct+"\u0000"+r.pur;
-    return {tgt:r.adv, camp:r.camp, ag:r.ag, adv:r.adv, pur:r.pur,
+    return {tgt:r.adv, t:r.t, win:r.win, camp:r.camp, ag:r.ag, adv:r.adv, pur:r.pur,
             type:(r.adv===r.pur?"Direct":"Indirect"), est:share, o:r.o, s:r.s,
             brItems:(bk in br)? br[bk] : null, relOrd:relOrd[k],
             parts:r.parts, sd:r.sd, ed:r.ed,
@@ -1282,7 +1686,7 @@ function upAliRows(){
 function upAliGroups(rows){
   var out=[], at={};
   rows.forEach(function(r){
-    var k=[r.tgt,r.camp,r.ag,r.adv].join("\u0000");
+    var k=[r.tgt,r.t,r.camp,r.ag,r.adv].join("\u0000");
     if(!(k in at)){ at[k]=out.length; out.push({k:k, rows:[]}) }
     out[at[k]].rows.push(r);
   });
@@ -1326,7 +1730,13 @@ function renderUpAli(){
   if(!UP.oPage) UP.oPage=1; if(UP.oPage>pages) UP.oPage=pages;
   var sl=all.slice((UP.oPage-1)*per, UP.oPage*per);
   var brTip="Business Report order items represent total ASIN-level sales across sources, not orders caused by this campaign.";
-  el.innerHTML="<thead><tr><th>Target ASIN</th><th>Campaign Name</th><th>Ad Group</th>"+
+  /* No Ad Type column here, by request (20 Oct 2026): the tag plus its attribution window made
+     every row double height and the table hard to read. The advertising type is still part of the
+     grain, so SP and SD relationships are never merged - it is simply not given a column of its
+     own, and the campaign name already carries it (SP | …, SD | …, AMZ | Sponsored Display | …).
+     The Campaign tables keep their Ad Type column, where it costs no row height. */
+  el.innerHTML="<thead><tr><th>Target ASIN</th>"+
+    "<th>Campaign Name</th><th>Ad Group</th>"+
     "<th>Advertised ASIN</th><th>Purchased ASIN</th><th>Sale Type</th>"+
     '<th class="n">Est. allocated spend ('+CUR+')</th><th class="n">Orders</th>'+
     '<th class="n" title="'+brTip+'">Business Total Order Items</th>'+
@@ -1351,7 +1761,8 @@ function renderUpAli(){
         var lead = ri===0
           ? '<td rowspan="'+n+'" class="mono" style="vertical-align:middle">'+esc(r.tgt)+
             (n>1? '<div class="note" style="font-family:inherit;margin-top:2px">'+n+" purchased ASINs</div>" : "")+"</td>"+
-            '<td rowspan="'+n+'" style="vertical-align:middle">'+(r.camp?esc(r.camp):'<span class="note">Not provided by report</span>')+"</td>"+
+            '<td rowspan="'+n+'" style="vertical-align:middle" title="'+esc((AD_TYPES[r.t]||r.t||"")+(r.win? " – "+r.win+" attribution":""))+'">'+
+              (r.camp?esc(r.camp):'<span class="note">Not provided by report</span>')+"</td>"+
             '<td rowspan="'+n+'" style="vertical-align:middle">'+(r.ag?esc(r.ag):'<span class="note">Not provided by report</span>')+"</td>"+
             '<td rowspan="'+n+'" class="mono" style="vertical-align:middle">'+esc(r.adv)+"</td>"
           : "";
@@ -1400,6 +1811,7 @@ function upIncSplit(){
   upIncTargets().forEach(function(a){ tg[a]=1 });
   (RP && RP.purchased || []).forEach(function(r){
     if(UP.acct!=="all" && r.acct!==UP.acct) return;
+    if(!upTypeOk(r)) return;            /* Advertising Type applies here exactly as it does above */
     if(r.adv===r.pur) return;           /* the same ASIN bought is a direct sale, never incoming */
     if(!tg[r.pur]) return;              /* the PURCHASED ASIN must be a target ASIN */
     if(!upCatOkOf(r.pur)) return;       /* category applies to the target, as it does above */
@@ -1419,9 +1831,12 @@ function upIncSplit(){
 function upIncGrain(){
   var sp=upIncSplit(), g=Object.create(null), order=[];
   sp.inc.forEach(function(r){
-    var k=[r.acct,r.camp,r.ag,r.adv,r.pur].join(NUL), e=g[k];
-    if(!e){ e=g[k]={acct:r.acct, camp:r.camp, ag:r.ag, adv:r.adv, pur:r.pur,
-                    o:0, s:0, parts:0, sd:r.sd, ed:r.ed}; order.push(k) }
+    /* The advertising type is part of the key: an SP ad and an SD ad for the same source ASIN are
+       two separate attributed relationships, reported over different attribution windows, so they
+       are listed separately rather than added together. */
+    var k=[r.acct,adTypeOf(r),r.camp,r.ag,r.adv,r.pur].join(NUL), e=g[k];
+    if(!e){ e=g[k]={acct:r.acct, t:adTypeOf(r), win:r.win||null, camp:r.camp, ag:r.ag,
+                    adv:r.adv, pur:r.pur, o:0, s:0, parts:0, sd:r.sd, ed:r.ed}; order.push(k) }
     e.o+=r.o; e.s+=r.s; e.parts++;
     if(r.sd && r.sd<e.sd) e.sd=r.sd;
     if(r.ed && r.ed>e.ed) e.ed=r.ed;
@@ -1453,7 +1868,7 @@ function upIncRows(){
   var rows=g.rels.map(function(r){
     var bk=r.acct+NUL+r.pur;
     return {tgt:r.pur, adv:r.adv, pur:r.pur, camp:r.camp, ag:r.ag, acct:r.acct,
-            o:r.o, s:r.s, parts:r.parts, sd:r.sd, ed:r.ed,
+            t:r.t, win:r.win, o:r.o, s:r.s, parts:r.parts, sd:r.sd, ed:r.ed,
             brItems:(bk in br)? br[bk] : null, act:incAction(r.o)};
   });
   /* Biggest attributed sales first, ties broken by ASIN so the order is stable between renders. */
@@ -1478,9 +1893,13 @@ function upIncWhyEmpty(){
     return " <strong>"+esc(a)+"</strong> has <strong>0</strong> Total order items in the uploaded "+
            "Business Report for this period &ndash; it sold nothing from any source, so no "+
            "advertisement could have driven a purchase of it.";
+  var scope = UP.adt==="all"
+    ? (upTypesLoaded().map(function(t){return AD_TYPES[t]}).join(" or ") || "advertising")
+    : AD_TYPES[UP.adt]||UP.adt;
   return " <strong>"+esc(a)+"</strong> did sell ("+num(items)+" Business Report order items), but "+
-         "no Sponsored Products ad for a <em>different</em> ASIN was credited with any of those "+
-         "orders in this period.";
+         "no "+esc(scope)+" ad for a <em>different</em> ASIN was credited with any of those "+
+         "orders in this period"+
+         (UP.adt!=="all"? " under the "+esc(AD_TYPES[UP.adt]||UP.adt)+" filter" : "")+".";
 }
 
 /* Group the page's rows by target ASIN so the Target ASIN and Business Report Orders cells span
@@ -1536,7 +1955,8 @@ function renderUpInc(){
         var brCell = ri!==0 ? "" : brTd;
         return "<tr>"+lead+
           '<td class="mono">'+esc(r.adv)+'</td><td class="mono">'+esc(r.pur)+"</td>"+
-          "<td>"+(r.camp?esc(r.camp):'<span class="note">Not provided by report</span>')+"</td>"+
+          '<td title="'+esc((AD_TYPES[r.t]||r.t||"")+(r.win? " – "+r.win+" attribution":""))+'">'+
+            (r.camp?esc(r.camp):'<span class="note">Not provided by report</span>')+"</td>"+
           "<td>"+(r.ag?esc(r.ag):'<span class="note">Not provided by report</span>')+"</td>"+
           '<td class="n"'+(r.parts>1? ' title="'+r.parts+" source rows for this relationship ("+
             esc(r.sd)+" to "+esc(r.ed)+') were summed into one line"' : "")+">"+num(r.o)+
@@ -1563,11 +1983,18 @@ function renderUpInc(){
 function upAsinRows(){
   var a=upSplit("advertised"), p=upSplit("purchased"), m={};
   function get(x){ return m[x] || (m[x]={asin:x,spend:0,tot:0,dir:0,ind:0,ord:0,dun:0,iun:0,
-                                        out:0,inb:0,srcs:{},acct:null}) }
+                                        out:0,inb:0,srcs:{},acct:null,types:{},nosplit:0}) }
   a.inc.forEach(function(r){ var e=get(r.adv); e.acct=e.acct||r.acct;
-    e.spend+=r.spend; e.tot+=r.tot; e.dir+=r.dir; e.ind+=r.ind; e.ord+=r.ord; e.dun+=r.dun; e.iun+=r.iun });
+    e.types[adTypeOf(r)]=1;
+    e.spend+=r.spend; e.tot+=r.tot; e.ord+=r.ord;
+    /* Sponsored Display rows carry no own/other split, so they add to spend, orders and total
+       sales but leave direct, indirect and the ACoS-on-own-sales unmeasured for this ASIN. */
+    if(r.dir==null || r.ind==null) e.nosplit++;
+    else { e.dir+=r.dir; e.ind+=r.ind; e.dun+=r.dun||0; e.iun+=r.iun||0 }
+  });
   p.inc.forEach(function(r){
-    get(r.adv).out += r.o;                       /* orders this ASIN's ads brought on other ASINs */
+    var o=get(r.adv); o.out += r.o;              /* orders this ASIN's ads brought on other ASINs */
+    o.types[adTypeOf(r)]=1;
     var e=get(r.pur); e.acct=e.acct||r.acct;
     e.inb += r.o;                                /* orders of this ASIN driven by a different ad  */
     e.srcs[r.adv]=(e.srcs[r.adv]||0)+r.o;
@@ -1575,8 +2002,12 @@ function upAsinRows(){
   return Object.keys(m).map(function(k){
     var e=m[k], top=null, best=0;
     for(var s in e.srcs) if(e.srcs[s]>best){ best=e.srcs[s]; top=s }
-    e.top=top; e.share = e.tot>0 ? 100*e.ind/e.tot : null;
-    e.acosOwn=acosOf(e.spend,e.dir); e.acosAll=acosOf(e.spend,e.tot);
+    e.top=top;
+    e.split = e.nosplit===0;
+    e.tl = ["SP","SD"].filter(function(t){ return e.types[t] });
+    e.share = (e.split && e.tot>0) ? 100*e.ind/e.tot : null;
+    e.acosOwn=e.split? acosOf(e.spend,e.dir) : null;
+    e.acosAll=acosOf(e.spend,e.tot);
     return e;
   }).filter(function(e){ return e.spend>0 || e.inb>0 || e.out>0 })
     .sort(function(x,y){ return (y.spend-x.spend) || (y.inb-x.inb) });
@@ -1590,35 +2021,48 @@ function renderUpAsin(){
   if(UP.pageA==null) UP.pageA=1; if(UP.pageA>pages) UP.pageA=pages;
   var sl=all.slice((UP.pageA-1)*per, UP.pageA*per);
   var na='<span class="note" title="The report splits sales and units, not orders">N/A</span>';
+  var noSplit='<span class="note" title="The Sponsored Display Advertised Product report does not '+
+              'report advertised-SKU and other-SKU sales separately.">N/A</span>';
   $("#tUpAsin").innerHTML="<thead><tr><th>ASIN</th><th>Account</th>"+
+    '<th title="Which advertising products advertised this ASIN in the selected period.">Ad Type</th>'+
     '<th class="n">Advertised ASIN orders</th><th class="n">Other ASIN orders</th>'+
     '<th class="n">Other ASIN share (sales)</th><th>Top advertised ASIN behind it</th>'+
     '<th class="n">Orders its ads brought on other ASINs</th><th class="n">Spend ('+CUR+')</th>'+
     '<th class="n">Direct sales ('+CUR+')</th><th class="n">Indirect sales ('+CUR+')</th>'+
     '<th class="n">ACoS (own sales)</th><th class="n">ACoS (all sales)</th></tr></thead><tbody>'+
     (sl.length? sl.map(function(r){
-      return '<tr><td class="mono">'+esc(r.asin)+"</td><td>"+esc(r.acct||"—")+
+      return '<tr><td class="mono">'+esc(r.asin)+"</td><td>"+esc(r.acct||"—")+"</td><td>"+
+        (r.tl.length? r.tl.map(adTag).join(" ") : '<span class="note">—</span>')+
         '</td><td class="n">'+na+'</td><td class="n">'+(r.inb?num(r.inb):'<span class="note">0</span>')+
-        '</td><td class="n">'+(r.share===null?'<span class="note">—</span>':r.share.toFixed(1)+"%")+
+        '</td><td class="n">'+(r.share===null?(r.split?'<span class="note">—</span>':noSplit):r.share.toFixed(1)+"%")+
         "</td><td>"+(r.top?'<span class="mono">'+esc(r.top)+"</span>":'<span class="note">—</span>')+
         '</td><td class="n">'+(r.out?num(r.out):'<span class="note">0</span>')+
-        '</td><td class="n">'+money(r.spend)+'</td><td class="n">'+money(r.dir)+
-        '</td><td class="n">'+money(r.ind)+'</td><td class="n">'+pc(r.acosOwn)+
+        '</td><td class="n">'+money(r.spend)+'</td><td class="n">'+(r.split? money(r.dir):noSplit)+
+        '</td><td class="n">'+(r.split? money(r.ind):noSplit)+'</td><td class="n">'+
+        (r.split? pc(r.acosOwn) : noSplit)+
         '</td><td class="n">'+pc(r.acosAll)+"</td></tr>";
-    }).join("") : '<tr><td colspan="12" class="note">No ASIN falls entirely inside the selected period.</td></tr>')+"</tbody>";
+    }).join("") : '<tr><td colspan="13" class="note">No ASIN falls entirely inside the selected period.</td></tr>')+"</tbody>";
   pager("#pgUpAsin", all.length, UP.pageA, per, pages, function(p){UP.pageA=p; renderUpAsin()});
 }
 
 function upCampRows(){
   var a=upSplit("advertised"), p=upSplit("purchased"), m={};
+  /* Keyed by account AND ad type as well as name: names repeat across accounts, and the same name
+     can be both an SP and an SD campaign, which are two campaigns with two budgets. */
+  function key(r){ return r.acct+"\u0000"+adTypeOf(r)+"\u0000"+r.camp }
   a.inc.forEach(function(r){
-    var k=r.acct+"\u0000"+r.camp;                /* keyed by account too: names repeat across accounts */
-    var e=m[k]||(m[k]={camp:r.camp,acct:r.acct,spend:0,tot:0,dir:0,ind:0,ord:0,iord:0});
-    e.spend+=r.spend; e.tot+=r.tot; e.dir+=r.dir; e.ind+=r.ind; e.ord+=r.ord; m[k]=e;
+    var k=key(r);
+    var e=m[k]||(m[k]={camp:r.camp,acct:r.acct,t:adTypeOf(r),spend:0,tot:0,dir:0,ind:0,ord:0,
+                       iord:0,nosplit:0});
+    e.spend+=r.spend; e.tot+=r.tot; e.ord+=r.ord;
+    /* an SD campaign reports no own/other split, so dir and ind stay unmeasured for it */
+    if(r.dir==null || r.ind==null) e.nosplit++; else { e.dir+=r.dir; e.ind+=r.ind }
+    m[k]=e;
   });
-  p.inc.forEach(function(r){ var k=r.acct+"\u0000"+r.camp; if(m[k]) m[k].iord+=r.o });
+  p.inc.forEach(function(r){ var k=key(r); if(m[k]) m[k].iord+=r.o });
   return Object.keys(m).map(function(k){
     var e=m[k]; e.acos=acosOf(e.spend,e.tot); e.gap=e.spend-e.tot*(S.cap/100);
+    e.split = e.nosplit===0;                  /* false = this campaign's report has no split */
     e.act=action(e.acos,e.spend,e.tot); return e;
   }).sort(function(x,y){ return y.spend-x.spend });
 }
@@ -1628,30 +2072,47 @@ function renderUpCamp(){
   if(!RP){ card.hidden=true; return }
   card.hidden=false;
   var all=upCampRows();
+  /* Sponsored Display reports no advertised-SKU / other-SKU split, so an SD campaign's Direct,
+     Indirect and Indirect share cells read N/A with the reason. They are NOT derived by taking
+     Total minus the other side, which is the one thing that would look right and be wrong. */
+  var noSplit='<span class="note" title="The Sponsored Display Advertised Product report does not '+
+              'report advertised-SKU and other-SKU sales separately, and deriving one from the '+
+              'other by subtraction would invent the figure.">N/A &mdash; Not provided by this report</span>';
   $("#tUpCamp").innerHTML="<thead><tr><th>Campaign</th><th>Account</th>"+
+    '<th title="Sponsored Products or Sponsored Display. Identity is account + ad type + campaign name, because neither ad export carries a campaign id.">Ad Type</th>'+
     '<th class="n">Spend ('+CUR+')</th><th class="n">Orders</th>'+
     '<th class="n">Direct sales ('+CUR+')</th><th class="n">Indirect sales ('+CUR+')</th>'+
     '<th class="n">Total sales ('+CUR+')</th><th class="n">Campaign ACoS</th>'+
     '<th class="n">Spend gap ('+CUR+')</th><th class="n">Indirect share</th><th>Action</th></tr></thead><tbody>'+
     (all.length? all.map(function(r){
-      return "<tr><td>"+esc(r.camp||"—")+"</td><td>"+esc(r.acct)+
+      return "<tr><td>"+esc(r.camp||"—")+"</td><td>"+esc(r.acct)+"</td><td>"+adTag(r.t)+
         '</td><td class="n">'+money(r.spend)+'</td><td class="n">'+num(r.ord)+
-        '</td><td class="n">'+money(r.dir)+'</td><td class="n">'+money(r.ind)+
+        '</td><td class="n">'+(r.split? money(r.dir) : noSplit)+
+        '</td><td class="n">'+(r.split? money(r.ind) : noSplit)+
         '</td><td class="n">'+money(r.tot)+'</td><td class="n">'+pc(r.acos)+
         '</td><td class="n">'+(r.gap>0?"+":"")+money(r.gap)+
-        '</td><td class="n">'+(r.tot>0?(100*r.ind/r.tot).toFixed(1)+"%":'<span class="note">—</span>')+
+        '</td><td class="n">'+(!r.split? '<span class="note">N/A</span>'
+                              : r.tot>0?(100*r.ind/r.tot).toFixed(1)+"%":'<span class="note">—</span>')+
         "</td><td>"+tagA(r.act)+"</td></tr>";
-    }).join("") : '<tr><td colspan="11" class="note">No campaign falls entirely inside the selected period.</td></tr>')+"</tbody>";
+    }).join("") : '<tr><td colspan="12" class="note">No campaign falls entirely inside the selected period.</td></tr>')+"</tbody>";
 }
 
 /* ---------- browser upload panel ----------
    Files are read in memory only: nothing is uploaded anywhere, nothing is persisted. Each file
-   keeps its own account, because none of the three Amazon exports carries an account column. */
-var UL={purchased:[],advertised:[],business:[]};
+   keeps its own account, because none of the five Amazon exports carries an account column. */
+var UL={purchased:[],advertised:[],business:[],sdpurchased:[],sdadvertised:[]};
 var UL_KINDS=[["purchased","Sponsored Products Purchased Product","Advertised ASIN + Purchased ASIN with 7 Day Other SKU orders and sales."],
               ["advertised","Sponsored Products Advertised Product","Spend, 7 Day Total Sales and the Advertised/Other SKU split."],
-              ["business","Business Report — Detail Page Sales and Traffic by Child ASIN","(Child) ASIN, Ordered Product Sales, Total order items."]];
+              ["business","Business Report — Detail Page Sales and Traffic by Child ASIN","(Child) ASIN, Ordered Product Sales, Total order items."],
+              ["sdpurchased","Sponsored Display Purchased Product","Advertised ASIN + Purchased ASIN with 14 Day Brand Halo ASIN orders and sales."],
+              ["sdadvertised","Sponsored Display Advertised Product","Spend and 14 Day Total Sales. This export carries no advertised/other split."]];
 var UL_ACCTS=["LEDSone","DC Voltage"];
+/* The status line under the file list. It is held here rather than written into the DOM because
+   renderUpPanel rebuilds that whole block - including the element itself - every time a file is
+   added, parsed, assigned an account or removed, which would otherwise erase the message that
+   explains why a file was skipped the moment it was shown. */
+var UL_MSG=null;
+var UL_MSG_DEFAULT="Files are read in your browser only – nothing is sent anywhere.";
 
 /* Compact column per report type, matching the approved layout: a numbered heading, a file
    picker, and the one-line explanation of what that export must contain. The file list and the
@@ -1689,7 +2150,7 @@ function renderUpPanel(){
       '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px">'+
         '<button class="btn" type="button" id="upGo">Analyse reports</button>'+
         '<button class="btn ghost" type="button" id="upClear">Clear all</button>'+
-        '<span class="note" id="upMsg">Files are read in your browser only &ndash; nothing is sent anywhere.</span></div>';
+        '<span class="note" id="upMsg">'+esc(UL_MSG||UL_MSG_DEFAULT)+"</span></div>";
   }
   wireUpPanel();
 }
@@ -1713,7 +2174,9 @@ function wireUpPanel(){
     b.onclick=function(){ UL[b.dataset.del].splice(+b.dataset.i,1); renderUpPanel() };
   });
   var go=$("#upGo"); if(go) go.onclick=analyseUploads;
-  var cl=$("#upClear"); if(cl) cl.onclick=function(){ UL={purchased:[],advertised:[],business:[]}; renderUpPanel(); $("#upMsg").textContent="Cleared. The page is back on its built-in dataset." };
+  var cl=$("#upClear"); if(cl) cl.onclick=function(){
+    UL={purchased:[],advertised:[],business:[],sdpurchased:[],sdadvertised:[]};
+    UL_MSG="Cleared. The page is back on its built-in dataset."; renderUpPanel() };
 }
 
 /* Guess the account only from evidence already verified for these exact exports; otherwise the
@@ -1723,16 +2186,34 @@ function guessAcct(name){
   if(/businessreport-19-10-2026 \(1\)/.test(n)) return "DC Voltage";
   if(/businessreport-19-10-2026\.csv/.test(n)) return "LEDSone";
   if(/sponsored_products_(purchased|advertised)_product_report/.test(n)) return "DC Voltage";
+  /* Verified 2026-10-20 the same way as the Sponsored Products pair: all 18 campaign names in
+     these two exports resolve in amazon_campaigns.campaigns to campaign_type SD under
+     sub_source 6 = DC Voltage, 18 of 18, none to LEDSone. A different export with the same file
+     name would still have to be confirmed by the user, which is why the account stays editable. */
+  if(/sponsored_display_(purchased|advertised)_product_report/.test(n)) return "DC Voltage";
   return null;
 }
 
 function addFiles(kind, fileList){
+  /* Messages are collected and written AFTER the panel re-renders: renderUpPanel rebuilds the
+     whole file list, #upMsg with it, so anything written before it would be wiped out and the
+     user would never see that a file was skipped. */
+  var notes=[];
   Array.prototype.forEach.call(fileList, function(f){
-    if(UL[kind].some(function(x){return x.name===f.name && x.size===f.size})){
-      $("#upMsg").textContent="Skipped duplicate file: "+f.name; return;
+    /* Duplicate detection spans ALL five sections, not just this one. The same export dropped
+       into two sections would be parsed twice and counted twice - and with SP and SD now in the
+       same arrays, once as each type - so it is refused with the section that already holds it. */
+    var dupe=null;
+    UL_KINDS.forEach(function(k){
+      if(UL[k[0]].some(function(x){return x.name===f.name && x.size===f.size})) dupe=dupe||k[1];
+    });
+    if(dupe){
+      notes.push("Skipped duplicate file: "+f.name+" – already loaded under "+dupe);
+      return;
     }
     UL[kind].push({name:f.name, size:f.size, file:f, acct:guessAcct(f.name), rows:null, err:null, parsed:null});
   });
+  if(notes.length) UL_MSG=notes.join(" ");
   renderUpPanel();
   parsePending(kind);
 }
@@ -1754,17 +2235,26 @@ async function parsePending(kind){
 
 function analyseUploads(){
   var msg=$("#upMsg");
-  var all=[].concat(UL.purchased,UL.advertised,UL.business);
+  var all=UL_KINDS.reduce(function(a,k){ return a.concat(UL[k[0]]) }, []);
   if(!all.length){ msg.textContent="No files loaded yet."; return }
   var bad=all.filter(function(f){return f.err});
   if(bad.length){ msg.textContent=bad.length+" file(s) could not be parsed – fix or remove them first."; return }
   var noAcct=all.filter(function(f){return !f.acct});
   if(noAcct.length){ msg.textContent="Assign an account to every file first ("+noAcct.length+" outstanding)."; return }
 
+  /* SP and SD rows live in the SAME two arrays, each row carrying its own type and attribution
+     window, so every existing aggregation keeps working and the ad type is one predicate away
+     wherever it matters. The source file name travels with the row as well, so a figure on screen
+     can always be traced back to the export it came from. */
   var pu=[],ad=[],bu=[];
-  UL.purchased.forEach(function(f){ f.parsed.forEach(function(r){ r.acct=f.acct; pu.push(r) }) });
-  UL.advertised.forEach(function(f){ f.parsed.forEach(function(r){ r.acct=f.acct; ad.push(r) }) });
-  UL.business.forEach(function(f){ f.parsed.forEach(function(r){ r.acct=f.acct; bu.push(r) }) });
+  function take(kind, into){
+    UL[kind].forEach(function(f){
+      f.parsed.forEach(function(r){ r.acct=f.acct; r.src=f.name; into.push(r) });
+    });
+  }
+  take("purchased",pu); take("sdpurchased",pu);
+  take("advertised",ad); take("sdadvertised",ad);
+  take("business",bu);
 
   var sd=pu.concat(ad).map(function(r){return r.sd}).filter(Boolean).sort();
   var ed=pu.concat(ad).map(function(r){return r.ed}).filter(Boolean).sort();
@@ -1782,6 +2272,10 @@ function analyseUploads(){
   });
   UP.range="full"; UP.from=null; UP.to=null; UP.acct="all"; UP.cat="all";
   UP.camp="all"; UP.ag="all"; UP.page=1; UP.oPage=1; UP.pageA=1; UP.iPage=1;
+  /* A new upload is a new universe: the Advertising Type goes back to All (the previous value may
+     name a type these files do not contain) and the per-ASIN activity cache, which is built from
+     the rows and the type filter, is dropped rather than carried over from the last dataset. */
+  UP.adt="all"; UACT=null;
   /* A target ASIN selected against the PREVIOUS upload means nothing against this one. Silently
      keeping it filters every table and KPI down to an ASIN this period never advertised, so the
      whole dashboard reads as broken when it is merely filtered to nothing. Keep the selections
@@ -1790,13 +2284,25 @@ function analyseUploads(){
   var kept=UP.targets.filter(function(a){ return uni[a] });
   var dropped=UP.targets.length-kept.length;
   UP.targets=kept;
+  var byType=["SP","SD"].map(function(t){
+    var np=pu.filter(function(r){return adTypeOf(r)===t}).length;
+    var na=ad.filter(function(r){return adTypeOf(r)===t}).length;
+    return (np+na)? num(np)+"/"+num(na)+" "+t : null;
+  }).filter(Boolean).join(", ");
   msg.innerHTML="Loaded "+num(pu.length)+" purchased, "+num(ad.length)+" advertised and "+
-    num(bu.length)+" business rows from "+all.length+" file(s)."+
+    num(bu.length)+" business rows from "+all.length+" file(s)"+
+    (byType? " (purchased/advertised by type: "+byType+")" : "")+"."+
     (dropped? " <strong>"+num(dropped)+"</strong> previously selected target ASIN(s) are not "+
       "advertised in this period, so they were cleared"+
       (kept.length? " and "+num(kept.length)+" kept" : " &ndash; showing all target ASINs")+"." : "");
-  upRender();
-  go("report");
+  /* Re-point the headline sections at the new exports too, so no part of the page is left
+     showing the previous dataset's spend, campaigns or insights. */
+  activateReports();
+  renderStatic(); buildFilters(); render(); upRender();
+  /* Stay on Overview. The upload panel, the headline figures and both ASIN tables all live here,
+     so jumping to another view after Analyse reports hides the result of the very action just
+     taken. */
+  go("overview");
 }
 
 /* ---------- pagination ---------- */
@@ -1839,7 +2345,42 @@ function go(v){
     if(b.dataset.view===v) b.setAttribute("aria-current","page"); else b.removeAttribute("aria-current")});
   render();
 }
+/* No reports loaded means NO figures, anywhere. The PostgreSQL snapshot is deliberately not used
+   as a stand-in: its period and its definitions differ from the console exports, so showing it
+   under the same headings would put one period's money under another period's dates. An empty
+   dashboard that says why is the honest state. */
+function noDataMsg(){
+  return '<div class="gap"><h3><span class="tag">No data</span> No Amazon reports loaded</h3>'+
+    "<p>This dashboard runs on the Sponsored Products <strong>Purchased Product</strong> and "+
+    "<strong>Advertised Product</strong> exports, the matching <strong>Sponsored Display</strong> "+
+    "pair, and the <strong>Business Report</strong>. None "+
+    "is loaded, so there is nothing to show. Add the files under <strong>Data and settings</strong> "+
+    "above, assign each one an account, then press <strong>Analyse reports</strong>.</p>"+
+    '<p class="note">The PostgreSQL snapshot is not shown as a substitute &ndash; its reporting '+
+    "period and its definitions differ from the exports, so it would not answer the same "+
+    "question.</p></div>";
+}
+function noDataRow(cols){
+  return '<tbody><tr><td colspan="'+cols+'" class="note" style="padding:16px">'+
+    "No Amazon reports are loaded, so there is nothing to list here. Upload the exports under "+
+    "<strong>Data and settings</strong> and press <strong>Analyse reports</strong>.</td></tr></tbody>";
+}
+function renderEmpty(){
+  var set=function(sel,html){ var e=$(sel); if(e) e.innerHTML=html };
+  set("#kpis","");
+  set("#capBody", noDataMsg());
+  set("#tbl", noDataRow(11));
+  set("#pg","");
+  set("#sum", noDataMsg());
+  set("#top", noDataRow(4));
+  set("#insA", '<p class="note">No Amazon reports are loaded, so there is nothing to recommend yet.</p>');
+  set("#insB", '<p class="note">No Amazon reports are loaded, so there is nothing to recommend yet.</p>');
+  set("#tPair", noDataRow(8));
+  set("#pgV","");
+  set("#tCamp", noDataRow(11));
+}
 function render(){
+  if(WIN.src!=="reports"){ renderEmpty(); renderUpOverview(); upRenderKpi(); upRenderTable(); return }
   aggregate();
   if(S.view==="overview"){ renderOverview(); renderUpOverview() }
   else if(S.view==="asin") renderUpAsin();
@@ -1858,6 +2399,7 @@ function sortHandler(tableSel, sortKey, dirKey, pageKey, rerender){
   });
 }
 function init(){
+  activateReports();        /* before the first render, so nothing stale is ever painted */
   renderStatic(); buildFilters(); renderUpPanel();
   document.querySelectorAll(".side .nv").forEach(function(b){ b.onclick=function(){go(b.dataset.view)} });
   $("#dFrom").onchange=function(){ var v=this.value;
@@ -1865,7 +2407,7 @@ function init(){
     $("#err").innerHTML=""; S.from=v; S.page=1; render() };
   $("#dTo").onchange=function(){ var v=this.value;
     if(v<S.from){ $("#err").innerHTML='<div class="msg">Date to is before date from.</div>'; this.value=S.to; return }
-    if(v>M.window_end){ $("#err").innerHTML='<div class="msg">The last '+M.settle_days+' days are excluded so attribution can settle.</div>'; this.value=S.to; return }
+    if(v>WIN.end){ $("#err").innerHTML='<div class="msg">The last '+M.settle_days+' days are excluded so attribution can settle.</div>'; this.value=S.to; return }
     $("#err").innerHTML=""; S.to=v; S.page=1; render() };
   $("#tAcos").onchange=function(){ var v=parseFloat(this.value);
     if(!(v>0&&v<=100)){ this.value=S.cap; return } S.cap=v; renderStatic(); render() };
@@ -1874,7 +2416,7 @@ function init(){
   $("#fG").onchange=function(){S.ag=this.value; S.page=1; renderOverview()};
   $("#fS").onchange=function(){S.status=this.value; S.page=1; renderOverview()};
   $("#fR").onchange=function(){S.rec=this.value; S.page=1; renderOverview()};
-  $("#btnReset").onclick=function(){ S.from=M.window_start; S.to=M.window_end; S.acct="all"; S.camp="all";
+  $("#btnReset").onclick=function(){ S.from=WIN.start; S.to=WIN.end; S.acct="all"; S.camp="all";
     S.ag="all"; S.status="all"; S.rec="all"; S.cap=25; S.page=1; buildFilters(); renderStatic(); render() };
   $("#qV").oninput=function(){S.qV=this.value.trim().toLowerCase(); S.pageV=1; renderPurchased()};
   $("#fV").onchange=function(){S.valV=this.value; S.pageV=1; renderPurchased()};
@@ -1892,26 +2434,37 @@ function init(){
     $("#uCur").innerHTML=["£","$","€","₹"].map(function(c){
       return '<option value="'+c+'"'+(CUR===c?" selected":"")+">"+c+"</option>" }).join("");
     $("#uCur").onchange=function(){ CUR=this.value; renderStatic(); render(); };
-    var reFilter=function(){ UP.page=1; UP.oPage=1; UP.pageA=1; UP.iPage=1; upRender() };
+    var reFilter=function(){ UP.page=1; UP.oPage=1; UP.pageA=1; UP.iPage=1; upRender(); rebuildDb() };
     $("#uAcct2").onchange=function(){ UP.acct=this.value; UP.cat="all"; UP.camp="all"; UP.ag="all"; reFilter() };
     $("#uCat").onchange=function(){ UP.cat=this.value; reFilter() };
+    /* Advertising Type. Both copies of the control write the same state and then re-render
+       everything - including rebuildDb(), so the Overview cards, the ACoS-vs-cap chart, the
+       Campaign ACoS and Spend Gap table and the insights narrow with it, not just the sections
+       headed "from uploaded reports". The campaign and ad-group pickers are rebuilt too, because
+       filtering to one ad type changes which campaigns exist. */
+    var setAdt=function(v){
+      UP.adt=v; UP.camp="all"; UP.ag="all"; UACT=null;   /* the dormant-ASIN cache is per type */
+      reFilter();
+    };
+    if($("#uAdt")) $("#uAdt").onchange=function(){ setAdt(this.value) };
+    if($("#uAdt2")) $("#uAdt2").onchange=function(){ setAdt(this.value) };
     $("#uTgtSearch").oninput=function(){ UP.tgtQ=this.value.trim(); renderTargetList() };
     $("#uTgtAll").onclick=function(){ UP.targets=[]; UP.page=1; UP.oPage=1; UP.pageA=1; UP.iPage=1;
-      upTargetsNote(); upRender(); renderTargetList() };
+      upTargetsNote(); upRender(); renderTargetList(); rebuildDb() };
     $("#uTgtClear").onclick=function(){ UP.targets=[]; UP.tgtQ=""; $("#uTgtSearch").value="";
-      UP.page=1; UP.oPage=1; UP.pageA=1; UP.iPage=1; upTargetsNote(); upRender(); renderTargetList() };
+      UP.page=1; UP.oPage=1; UP.pageA=1; UP.iPage=1; upTargetsNote(); upRender(); renderTargetList(); rebuildDb() };
     /* Two thirds of advertised ASINs never spend, so this picks the ones that can actually
        produce a figure, in one click. */
     $("#uTgtActive").onclick=function(){
       UP.targets=upTargetUniverse().filter(function(a){ return !upDormant(a) });
-      UP.page=1; UP.oPage=1; UP.pageA=1; UP.iPage=1; upTargetsNote(); upRender(); renderTargetList();
+      UP.page=1; UP.oPage=1; UP.pageA=1; UP.iPage=1; upTargetsNote(); upRender(); renderTargetList(); rebuildDb();
     };
     /* Only ~1 in 6 active advertised ASINs ever sold a different ASIN, and only those can fill
        the pair table, so this picks exactly them. */
     $("#uTgtInd").onclick=function(){
       var act=upActivity();
       UP.targets=upTargetUniverse().filter(function(a){ return act[a] && act[a].pur>0 });
-      UP.page=1; UP.oPage=1; UP.pageA=1; UP.iPage=1; upTargetsNote(); upRender(); renderTargetList();
+      UP.page=1; UP.oPage=1; UP.pageA=1; UP.iPage=1; upTargetsNote(); upRender(); renderTargetList(); rebuildDb();
     };
     $("#uTgtPasteBtn").onclick=function(){ var b=$("#uTgtPasteBox"); b.hidden=!b.hidden;
       if(!b.hidden) $("#uTgtPaste").focus() };
@@ -1927,7 +2480,7 @@ function init(){
         if(UP.targets.indexOf(a)<0){ UP.targets.push(a); added++; if(upDormant(a)) dormant++ }
       });
       UP.page=1; UP.oPage=1; UP.pageA=1; UP.iPage=1;
-      upTargetsNote(); upRender(); renderTargetList();
+      upTargetsNote(); upRender(); renderTargetList(); rebuildDb();
       $("#uTargetsNote").innerHTML += " <strong>Added "+num(added)+"</strong> of "+num(toks.length)+
         " pasted."+(dormant? " "+num(dormant)+" of them have no activity." : "")+
         (unknown.length? ' <span class="note">Not advertised in this account/category: '+
