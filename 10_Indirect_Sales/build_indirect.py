@@ -37,6 +37,11 @@ def main():
     # database-snapshot mode, so a missing export can never blank the dashboard.
     reports = _load(os.path.join(HERE, "data", "reports.json"))
     units = _load(os.path.join(HERE, "data", "db_units.json"))
+    owners = _load(os.path.join(HERE, "data", "owners.json"))
+    if owners:
+        om = owners["meta"]
+        print(f"  owners: {om['owners']} owners over {om['asins']:,} ASINs from {om['tab']!r} "
+              f"({om['origin']}); {len(om['flags'])} naming flag(s)")
     if reports:
         m = reports["meta"]
         print(f"  reports: {len(reports['purchased']):,} purchased, "
@@ -47,12 +52,17 @@ def main():
     payload = json.dumps(d, separators=(",", ":"), ensure_ascii=False).replace("</", r"<\/")
     rpayload = json.dumps(reports, separators=(",", ":"), ensure_ascii=False).replace("</", r"<\/")
     upayload = json.dumps(units, separators=(",", ":"), ensure_ascii=False).replace("</", r"<\/")
+    opayload = json.dumps(owners, separators=(",", ":"), ensure_ascii=False).replace("</", r"<\/")
     html = open(TEMPLATE, encoding="utf-8").read()
     assert html.count("/*__DATA__*/null") == 1
     html = html.replace("/*__DATA__*/null", payload)
     if "/*__REPORTS__*/null" in html:
         html = html.replace("/*__REPORTS__*/null", rpayload)
         html = html.replace("/*__UNITS__*/null", upayload)
+    # The owner sheet is a side-car too: absent, the page keeps every other filter and says the
+    # owner one is unavailable, rather than failing to build.
+    if "/*__OWNERS__*/null" in html:
+        html = html.replace("/*__OWNERS__*/null", opayload)
     open(OUT, "w", encoding="utf-8").write(html)
     print(f"wrote {OUT} ({os.path.getsize(OUT)/1e6:.2f} MB, "
           f"{len(d['campaigns'])} campaigns, {len({r[0] for r in d['asin_day']})} ASINs)")

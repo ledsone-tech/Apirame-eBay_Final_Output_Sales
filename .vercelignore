@@ -1,0 +1,11 @@
+# The indirect-sales-analysis project sets Root Directory to 11_Indirect_Sales_App, so nothing
+# outside that folder is ever built or served - but the deploy must still run from HERE, because
+# Vercel resolves the Root Directory inside whatever is uploaded. Running it from inside the app
+# folder fails with: Root Directory "11_Indirect_Sales_App" does not exist.
+#
+# Without this file the CLI falls back to .gitignore and uploads the whole project as deployment
+# source: 05_Evidence, 03_SQL, Mini-AIOS and the 10_Indirect_Sales data payloads, none of which
+# the deployment can use. Only the app folder is sent.
+*
+!11_Indirect_Sales_App
+!11_Indirect_Sales_App/**

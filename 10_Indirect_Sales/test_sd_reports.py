@@ -51,7 +51,15 @@ def gbp(v):
 
 def data_layer():
     d = json.load(open(REPORTS, encoding="utf-8"))
-    adv, pur = d["advertised"], d["purchased"]
+    # Every figure pinned in this suite was measured against the two real DC Voltage Sponsored
+    # Display exports and the DC Voltage Sponsored Products pair beside them, and the whole point
+    # of the suite is that those exact files still read the same way. Since 2026-10-21 the snapshot
+    # also carries LEDSone's four ad reports, so the dataset is filtered back to the account these
+    # scenarios describe - otherwise the suite would be comparing one account's measurements
+    # against two accounts' totals. LEDSone's own figures are covered by test_ten_reports.py.
+    ACCT = "DC Voltage"
+    adv = [r for r in d["advertised"] if r["acct"] == ACCT]
+    pur = [r for r in d["purchased"] if r["acct"] == ACCT]
     sp_a = [r for r in adv if r["t"] == "SP"]
     sd_a = [r for r in adv if r["t"] == "SD"]
     sp_p = [r for r in pur if r["t"] == "SP"]
@@ -189,11 +197,17 @@ def data_layer():
         "7 day vs 14 day - incompatible definitions, surfaced as a Check warning")
 
     meta = d["meta"].get("by_type", {})
+    # meta.by_type covers the whole snapshot, both accounts, so the fact worth pinning is the
+    # invariant rather than a row count that moves whenever an account is added: EVERY Sponsored
+    # Display advertised row lacks the own/other split, and NO Sponsored Products row does.
     chk("read_reports.py records the per-type facts in the dataset itself",
         set(meta) == {"SP", "SD"}
-        and meta["SD"]["advertised_rows_without_split"] == 5309
+        and meta["SD"]["advertised_rows_without_split"] == meta["SD"]["advertised_rows"]
         and meta["SP"]["advertised_rows_without_split"] == 0,
-        "meta.by_type carries rows, periods, windows and the split availability")
+        f"meta.by_type carries rows, periods, windows and the split availability: "
+        f"SD {meta['SD']['advertised_rows_without_split']:,} of "
+        f"{meta['SD']['advertised_rows']:,} rows without a split, SP 0 of "
+        f"{meta['SP']['advertised_rows']:,}")
     return d
 
 
@@ -301,8 +315,12 @@ def real_files(d):
     h = REAL_HARNESS.replace("__FILES__", json.dumps(files)).replace("__XLSX__", XLSX)
     r = chrome_render(html.replace("</body>", h + "</body>"), "SDRES", "isa_sdreal_")
 
-    sd_a = [x for x in d["advertised"] if x["t"] == "SD"]
-    sd_p = [x for x in d["purchased"] if x["t"] == "SD"]
+    # Only the two DC Voltage SD files are uploaded above, so the dataset they are compared with
+    # is scoped to that account. The snapshot has carried LEDSone's SD exports too since
+    # 2026-10-21, and leaving them in would compare one account's upload against two accounts'
+    # rows - the page would look wrong when it was simply reading what it was given.
+    sd_a = [x for x in d["advertised"] if x["t"] == "SD" and x["acct"] == "DC Voltage"]
+    sd_p = [x for x in d["purchased"] if x["t"] == "SD" and x["acct"] == "DC Voltage"]
 
     print("== scenarios 2-4: the page's own parser reads the real SD exports")
     rows = {x[0]: x for x in r["fileRows"]}

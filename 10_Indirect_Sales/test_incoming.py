@@ -126,8 +126,14 @@ def data_layer():
     chk("every SP incoming target ASIN has a Business Report row for its own account",
         all((k[0], k[5]) in br for k in grain if k[1] == "SP"),
         f"{sum(1 for k in grain if k[1] == 'SP'):,} SP relationships resolved")
+    # 24 since 2026-10-21, when the four LEDSone ad reports were added to the preloaded snapshot.
+    # It was 1 while only DC Voltage had advertising data. The rise is the target universe widening,
+    # not a new defect: an incoming relationship needs its PURCHASED ASIN to be an advertised one,
+    # so LEDSone's advertised ASINs made 23 more DC Voltage brand-halo rows eligible. Those ASINs
+    # have no row in DC Voltage's own Business Report, which is precisely the
+    # "N/A - Period/Account Mismatch" case. All 24 are still SD, and none reads 0.
     chk("the SD targets without a Business Report row are exactly the measured ones",
-        len(unresolved) == 1 and all(k[1] == "SD" for k in unresolved),
+        len(unresolved) == 24 and all(k[1] == "SD" for k in unresolved),
         f"{len(unresolved)} of {len(grain):,} relationships unresolved: " +
         ", ".join(sorted(k[5] for k in unresolved)) + " - shown as N/A, never as 0")
 

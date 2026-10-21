@@ -24,8 +24,16 @@ Account resolution. None of the three carries an account column, so each file is
 explicitly below. Every mapping here was verified against the warehouse on 2026-10-19:
   - Business Report files by child-ASIN overlap and exact value match
     ((1).csv -> DC Voltage 98.1 pct and an exact GBP match on B0C9TWTCZ8; the other -> LEDSone 98.6 pct)
-  - both ad reports by campaign name - 128 of 128 and 86 of 86 campaigns resolve to DC Voltage,
-    none to LEDSone, so the advertising side of this upload set is DC Voltage only.
+  - every ad report by campaign name, re-verified 2026-10-21 over all eight of them. Each file's
+    campaign names resolve to its own account and to no other, with nothing unresolved:
+
+        LEDSone     SP advertised 212/212   SP purchased 144/144
+                    SD advertised  12/12    SD purchased   3/3
+        DC Voltage  SP advertised 128/128   SP purchased  86/86
+                    SD advertised  18/18    SD purchased   2/2
+
+    Both accounts now carry a full advertising side. Before 2026-10-21 only DC Voltage did, and
+    "All Accounts" therefore meant DC Voltage advertising against two accounts' Business Reports.
 
 Run: python read_reports.py      (writes data/reports.json)
 """
@@ -42,6 +50,13 @@ FILES = [
     ("Sponsored_Display_Purchased_product_report.xlsx",      "sdpurchased", "DC Voltage"),
     ("Sponsored_Display_Advertised_product_report.xlsx",     "sdadvertised", "DC Voltage"),
     ("BusinessReport-19-10-2026 (1).csv",                    "business",  "DC Voltage"),
+    # The LEDSone advertising side, added 2026-10-21. Ownership verified the same way as the
+    # DC Voltage files and recorded in the docstring: 371 of 371 campaign names across these four
+    # files resolve to sub_source 8 = LEDSone in amazon_campaigns.campaigns, none to DC Voltage.
+    ("Led-Sponsored_Products_Purchased_product_report (5).xlsx",  "purchased",    "LEDSone"),
+    ("Led-Sponsored_Products_Advertised_product_report (3).xlsx", "advertised",   "LEDSone"),
+    ("led-Sponsored_Display_Purchased_product_report (1).xlsx",   "sdpurchased",  "LEDSone"),
+    ("led-Sponsored_Display_Advertised_product_report (1).xlsx",  "sdadvertised", "LEDSone"),
     # The LEDSone Business Report was renamed in Downloads between 19 and 20 Oct 2026. Same export:
     # it holds the same 6,067 rows this project read before (11,269 total - 5,202 DC Voltage), it
     # overlaps the DC Voltage file on only 22 ASINs, and 50 of 50 sampled child ASINs are listed
@@ -50,6 +65,11 @@ FILES = [
     ("Led-BusinessReport-19-10-2026.csv",                    "business",  "LEDSone"),
     ("BusinessReport-19-10-2026.csv",                        "business",  "LEDSone"),
 ]
+
+# Alternate names for a report already listed above. One is expected to be absent, so it is only
+# reported missing when its account still has no report of that type - otherwise every run would
+# claim a missing file that nothing is waiting for.
+ALIASES = {"BusinessReport-19-10-2026.csv"}
 
 # Column names per report type, read off the real exports on 2026-10-20. SP and SD do not share
 # them: SP attributes over 7 days and splits advertised-SKU from other-SKU sales, SD attributes
@@ -133,11 +153,16 @@ def main():
     found, missing = [], []
     purchased, advertised, business = [], [], []
 
+    loaded = set()
     for name, kind, account in FILES:
         p = os.path.join(DOWNLOADS, name)
         if not os.path.exists(p):
-            missing.append(name)
+            if name not in ALIASES or (kind, account) not in loaded:
+                missing.append(name)
             continue
+        if name in ALIASES and (kind, account) in loaded:
+            continue
+        loaded.add((kind, account))
         rows = read_xlsx(p) if p.lower().endswith(".xlsx") else read_csv(p)
         found.append({"file": name, "type": kind, "account": account, "rows": len(rows)})
         print(f"  {kind:<10} {account:<11} {len(rows):>6,} rows  {name}")
@@ -268,6 +293,10 @@ def main():
     payload = {
         "meta": {
             "generated_at": datetime.datetime.now().isoformat(timespec="seconds"),
+            # Marks this payload as the snapshot baked into the page at build time, as opposed to
+            # one the viewer assembled from their own files in the browser. The page labels the two
+            # differently and never mixes them, so the distinction has to travel with the data.
+            "source": "preloaded",
             "files": found, "missing": missing, "accounts": accounts,
             "coverage": cover, "windows": windows, "per_account": per_account,
             "settle_days": SETTLE_DAYS,

@@ -4,7 +4,7 @@ Standalone dashboard for the Sponsored Products indirect-sales workflow
 (`Indirect Sales Workflow – 25_ ACoS Cap (1).pdf`, @Utharsika, 16 Oct 2026).
 
 **Deliverable:** `indirect-sales-analysis.html` — opens directly in a browser, no server,
-no external requests, no credentials. 4.77 MB.
+no external requests, no credentials. 15.42 MB.
 
 ```
 python extract_indirect.py     # read-only SELECTs -> data/indirect_dataset.json
@@ -27,7 +27,7 @@ Nothing in this folder writes to any database.
 | Marketplace | UK (`market_place = 23`) |
 | Accounts | LEDSone (`sub_source` 8) and DC Voltage (`sub_source` 6) |
 | Campaign types | SP + SD. **SB excluded** — Amazon publishes no ad-level data for SB, so the whole campaign's spend lands on one arbitrary ASIN (`TABLE_ppc.md`, "Why SB is special"). Including it overstated one ASIN 1,114× in an earlier project. |
-| Reporting window | 2026-09-01 → 2026-10-12 — the last 7 days dropped so attribution settles (PDF rule). Confirmed by the feed itself: 17 Oct 16,090 rows, 18 Oct 9,247, 19 Oct 2,839. |
+| Reporting window | 2026-09-01 → 2026-10-14 — the last 7 days dropped so attribution settles (PDF rule), so the end date moves with the extraction date. Snapshot re-extracted 2026-10-21; the 19 Oct extraction ended 2026-10-12. The rule is confirmed by the feed itself: on 19 Oct it held 16,090 rows for 17 Oct, 9,247 for 18 Oct and 2,839 for 19 Oct. |
 
 **Account note.** The account dropdown supplied as the scope (Sunsone, Ledsone, Electricalsone,
 Huttenlampen, ledsone uk de, ledsone de) is the **eBay** account list from the Final Output Sales
@@ -112,11 +112,17 @@ produced.
 | Recommended Action | derived, and labelled as derived. The PDF defines no action at this grain, so the only rules that apply are step 7 ("check the other-ASIN orders before pausing any ASIN") and the 3-order line of **Add target**: ≥3 orders → *Keep source*, 1–2 → *Monitor*. |
 | Filters | account, date range and category only — it follows the Target ASIN selection above. The summary tiles, the search box and the Campaign / Ad Group / Sort / Rows selects were **removed on request (20 Oct 2026)**, so the section is heading + table + pagination: 25 rows a page, ordered by attributed sales, with its own page number independent of the outgoing table's. The relationship count is still on screen, in the pager line. |
 
-Verified on the current upload (DC Voltage, 2026-10-01 → 2026-10-18, all targets): **356** target
-ASINs with incoming sales, **432** relationships (**405** Sponsored Products + **27** Sponsored
-Display), **392** orders, **£8,019.80**, **293** unique source ASINs. Before the Sponsored Display
-exports were added the same figures were 292 / 355 / 338 / £7,223.50 / 245, all Sponsored Products,
-and those SP numbers are unchanged — the new rows are additional, never a restatement.
+Verified on the preloaded ten-report snapshot (both accounts, 2026-10-01 → 2026-10-18, all
+targets): **662** target ASINs with incoming sales, **812** relationships, **718** orders,
+**£15,724.70**, **547** unique source ASINs. With DC Voltage's five files alone the same figures
+were 356 / 432 / 392 / £8,019.80 / 293, and before the Sponsored Display exports 292 / 355 / 338 /
+£7,223.50 / 245 — each addition is additional rows, never a restatement of the earlier ones.
+
+Filtering to one account re-scopes the target universe to that account's own advertised ASINs, so
+LEDSone shows **356** of its 358 purchased-side relationships: the other two bought an ASIN only
+DC Voltage advertises, which is not a LEDSone target. Adding LEDSone's ad reports also widened the
+global target universe, which is why the targets with no Business Report row for their own account
+went from 1 to **24** — all Sponsored Display, all shown as `N/A — Period/Account Mismatch`.
 `B0C9TWTCZ8` finds exactly one incoming relationship, `B08WLZZC5C → B0C9TWTCZ8`, 1 order, £10.74,
 while keeping its two SP outgoing records (`B08VGMKHT7`, `B0CB31J15F`) and gaining three SD ones
 (`B093T3TR2Y`, `B0C7CJHCB3`, `B0DC477M3Q`).
@@ -161,8 +167,12 @@ An **Advertising Type** filter — All (SP + SD) / SP / SD — sits under Catego
 period card. It runs through one predicate (`upTypeOk`) used by every split the page takes, so the
 Overview KPIs, ACoS vs cap, Campaign Performance, ASIN Analysis, Campaign ACoS and Spend Gap, both
 indirect tables, the insights and the Target ASIN picker all narrow together. **Ad Type** columns
-were added to Campaign Performance, Campaign ACoS and Spend Gap, ASIN Analysis and both indirect
-tables.
+were added to Campaign Performance, Campaign ACoS and Spend Gap, and ASIN Analysis. The two
+indirect tables were given one too and then had it **removed the same day (20 Oct 2026)**: the tag
+plus its attribution window made every row double height. The type is still part of their grain,
+so SP and SD relationships never merge — it is carried in the campaign cell's tooltip
+("Sponsored Products – 7 day Other SKU", "Sponsored Display – 14 day Brand Halo") and in the
+campaign name, rather than in a column of its own.
 
 Measured on the real exports (DC Voltage, 2026-10-01 → 2026-10-18):
 
@@ -207,20 +217,158 @@ Thresholds are exactly the PDF's: Keep ≤25%, Monitor ≤28.75%, Optimise ≤37
 that or spend-with-no-sales. Spend gap = spend − (sales × cap). Zero-sales cases show N/A, never a
 fabricated percentage. **Nothing changes a campaign** — no bid, no pause, no negative keyword.
 
+## The preloaded ten-report snapshot (21 Oct 2026)
+
+The page now opens on the real combined LEDSone + DC Voltage analysis with nothing to upload.
+`read_reports.py` bakes ten console exports into `data/reports.json`, and `meta.source` is
+`"preloaded"` so the page can tell that snapshot apart from one a viewer assembles in the browser.
+
+| Account | SP advertised | SP purchased | SD advertised | SD purchased | Business Report |
+|---|---|---|---|---|---|
+| LEDSone | 3,122 | 530 | 768 | 19 | 6,067 |
+| DC Voltage | 9,366 | 444 | 5,309 | 77 | 5,202 |
+
+All ten are GBP and cover **2026-10-01 → 2026-10-18**. Combined: spend **£12,873.57**, attributed
+sales **£41,679.50**, **1,936** orders, **370** campaigns (LEDSone 224, DC Voltage 146; SP 340,
+SD 30), **3,931** ASINs in ASIN Analysis.
+
+**Account ownership is verified, not assumed.** All 605 campaign names across the eight ad exports
+resolve in `amazon_campaigns.campaigns` to their own account's `sub_source` and to no other:
+LEDSone 212/212 SP advertised, 144/144 SP purchased, 12/12 SD advertised, 3/3 SD purchased;
+DC Voltage 128/128, 86/86, 18/18, 2/2. Nothing unresolved, no crossover.
+
+**Uploads replace, never merge.** A viewer's own exports overwrite `RP` outright — `meta.source`
+flips to `"upload"`, the badge reads *Your uploaded reports*, the sidebar counts their files, and
+the preloaded figures disappear rather than blending. `test_ten_reports.py` proves the combined
+£12,873.57 is gone after a 3-file upload and that only the uploaded account remains selectable.
+
+Two label corrections went with it, because they had become false: the sidebar note claiming *the
+Purchased Product report is not ingested* (it is — 1,070 rows), and the workflow list calling the
+direct/indirect split **Blocked**. The header badge, subtitle and sidebar are now generated from
+the active dataset and say *preloaded snapshot*, never *live*.
+
+### ASIN Sale Type
+
+A column in ASIN Analysis, immediately after **Ad Type**. It classifies exactly one relationship
+and says so in its tooltip: **the sales an ASIN's own advertisements produced** — Direct where the
+purchased ASIN is that ASIN, Indirect where it is a different one. The orders *other* ASINs' ads
+brought to it are a separate relationship and stay out of the verdict; they are the *Other ASIN
+orders* column and the Incoming Indirect Sales table.
+
+Each advertising product is judged on the evidence it actually reports, then combined:
+
+| | Direct evidence | Indirect evidence |
+|---|---|---|
+| SP | `7 Day Advertised SKU Sales` from the Advertised Product export | `7 Day Other SKU Sales`, corroborated by its purchased rows |
+| SD | same-ASIN rows in the Purchased Product export (the Advertised one has **no** split) | different-ASIN rows in the same export |
+
+On the current snapshot: **Direct + Indirect 221**, **Direct Only 333**, **Indirect Only 368**,
+**No Attributed Sales 2,831**, **N/A 178** (15 *Attribution Data Unavailable*, 163 *No Advertising
+of Its Own*), with **23** rows marked *partial*.
+
+Three deliberate refusals to guess:
+
+- Absence of an SD purchased row is never read as zero. Where an SD ASIN's sales exceed what its
+  brand-halo rows explain, the gap is stated in the tooltip and the row is marked *partial*.
+- The 15 `N/A — Attribution Data Unavailable` rows all have real attributed sales (e.g. `B09V8B973P`,
+  £31.57) whose brand-halo row reports £0.00 — so neither "no sales" nor any split would be true.
+- An ASIN that ran no ads of its own reads `N/A — No Advertising of Its Own`, not *No Attributed
+  Sales*: it did sell, just through someone else's ad.
+
+A defect was fixed alongside it. `upAsinRows` had been counting the SD exports' 21 same-ASIN rows
+as cross-ASIN on both sides — inflating *Orders its ads brought on other ASINs* and *Other ASIN
+orders*. `upIncSplit` had always excluded them, so the two tables now agree.
+
+### CSV export
+
+Six buttons: ASIN Analysis, Campaign Performance, Indirect Sales Report, Incoming Indirect Sales,
+Business Sales Validation, and All Analysis (every table as labelled sections of one file). Each
+builds from the same row builder the table renders from, so the export is the whole **filtered**
+set across every page — 3,931 ASIN rows, not the 50 on screen — and its Spend column totals the
+dashboard's Total Spend exactly.
+
+Every file opens with a header block naming the data source and snapshot time, report period,
+selected window, account, advertising type, category, target ASINs, currency, ACoS cap and the
+per-file source coverage. Three rules hold in the data:
+
+- A value no report defines is written as its `N/A - ...` text, never as 0.
+- Cells starting `=`, `+`, `-`, `@`, tab or CR are prefixed with an apostrophe, so an Amazon
+  campaign name cannot execute as a formula. Tested with a real `=SUM(1+1)*cmd|…` campaign name.
+- Money and percentages are bare numbers; the currency is named once in the header.
+
+**XLSX is deliberately not offered.** A real `.xlsx` needs a ZIP writer, and this page is a single
+self-contained file that makes no external requests — bundling one would cost more than it buys,
+since CSV opens directly in Excel. The brief asked for XLSX only "when a tested offline or bundled
+export library is available"; none is.
+
+### Portfolio owner filter (21 Oct 2026)
+
+A sidebar picker holding the ASIN-to-person assignment from the **Master Amazon UK 4th Cycle** tab
+of the sheet that assignment is maintained in. `read_owners.py` imports it to `data/owners.json`
+through the sheet's public xlsx export; `build_indirect.py` injects it at `/*__OWNERS__*/`.
+
+**Why not from PostgreSQL.** `indirect_dataset.json` already carries an owner per ASIN in
+`portfolio[asin][1]`, but it is a cycle behind: it holds 875 ASINs for utharsika, every one inside
+the sheet's *3rd* Cycle list. On the 4th Cycle tab she holds 1,100 under four categories, and only
+430 of the DB's 875 are among them. The sheet is where the assignment is managed, so the sheet
+wins — and the tab is named on the page, so a viewer can see which cycle they are looking at.
+
+88 columns resolve to **24 owners over 10,857 ASINs**. **2,946 of the 8,578 advertised ASINs are
+not on the sheet**; the note says so, and they are excluded by an owner filter rather than assigned
+to anyone.
+
+**Only Utharshika is selectable** (user decision, 21 Oct 2026) — `OWN_ONLY` at
+`indirect_template.html:433`, with the count of her advertised ASINs beside the name (677) so the
+filter can never open empty. All 24 owners are still imported and that is the point: every ASIN's
+owner remains known, so another owner's ASIN is *excluded* when the filter is on instead of being
+counted as hers. The note states the restriction, so a name missing from the picker reads as a
+decision rather than as an import that failed to find it. Setting `OWN_ONLY` to `null` offers every
+owner again, busiest first.
+
+**Nothing is merged.** `Tharsika Jaf` (231) and `Tharsika Jaffna` (44) stay two entries, as do
+`Prasath` (577) and `Prasath Wire Cage` (167) — the latter having no `" - "` separator to split on.
+All three cases are recorded in `meta.flags` and surfaced in the sidebar note, because deciding
+they are one person would reassign someone's ASINs on an inference.
+
+Three different grains carry the filter, which is where the care is needed:
+
+| Section | Filtered on |
+|---|---|
+| Overview cards, Campaign Performance, outgoing Indirect Sales Report | the ASIN whose **ad spent the money** |
+| Incoming Indirect Sales | the **purchased** ASIN — "what sold for this owner" |
+| ASIN Analysis | the **row's own** ASIN |
+
+The third was a defect, found by `test_owner_filter.py` and fixed. `upSplit()` filtered the source
+rows on the advertising ASIN, but a row of ASIN Analysis is keyed by the ASIN it is *about*, and
+for a purchased row that is the ASIN which **sold**. Selecting Utharshika therefore returned 514
+rows: 73 were other owners' ASINs that her ads had sold, while 15 of her own — the ones that only
+ever sold through someone else's ad — were missing. `upSplit` now takes an `anyOwner` flag that
+ASIN Analysis alone passes, and re-applies the owner test on each row's own ASIN, exactly as
+`upIncSplit` already did. The table now returns **456**, which set-equals her ASINs in it.
+
+Two smaller rules: the CSV header carries a `Portfolio owner` line naming the owner *and* the cycle
+it came from, and changing account resets the owner, because a name holding nothing in the newly
+selected account would otherwise empty every table.
+
 ## Tests
 
 | Suite | What it covers | Result |
 |---|---|---|
+| `test_ten_reports.py` | the ten preloaded reports, ASIN Sale Type and the CSV exports | 75/75 |
+| `test_owner_filter.py` | the owner sheet, the picker, and what selecting a name narrows | 39/39 |
 | `test_incoming.py` | incoming classification, report-grain dedup, the rendered table | 34/34 |
-| `test_incoming_ui.py` | the real UI driven by events: every target, every page | 58/58 |
+| `test_incoming_ui.py` | the real UI driven by events: every target, every page | 55/55 |
 | `test_upload_period.py` | synthetic August exports through the real pickers | 19/19 |
 | `test_no_reports.py` | nothing uploaded must mean no figures anywhere | 16/16 |
 | `test_sd_reports.py` | Sponsored Display: the brief's 18 scenarios, against the **real** SD exports | 70/70 |
-| `validate_indirect.py` | structure + reconciliation against PostgreSQL | 123/128 |
+| `validate_indirect.py` | structure + reconciliation against PostgreSQL | 128/128 |
 
-The five `validate_indirect.py` failures are pre-existing warehouse drift, not regressions: the
-live SQL has moved on since `indirect_dataset.json` was frozen on 2026-10-19 14:57 (spend
-£26,842.72 live vs £26,849.46 in the file).
+`validate_indirect.py` reconciles the embedded snapshot against live SQL, so it fails by design
+once the warehouse restates a day the frozen file already holds. On 2026-10-21 it reported 8 such
+failures against the 19 Oct snapshot (spend £26,836.24 live vs £26,849.46 in the file, and seven
+more of the same kind). Re-running `extract_indirect.py` — read-only, as always — cleared all 8.
+A drift failure is the expected state of a stale snapshot, not a defect in the page: the fix is
+always a re-extract, never an edit to the figures.
 
 `test_sd_reports.py` pushes the two real `.xlsx` exports through the page's own zip+XML reader in
 headless Chrome and reconciles the result against what openpyxl read from the same files — two
@@ -233,16 +381,49 @@ Totals are re-derived by a second, differently-written query straight off the fa
 
 | | SQL | Dashboard |
 |---|---|---|
-| Spend | £26,850.35 | £26,850.35 |
-| Attributed sales | £92,928.21 | £92,928.21 |
-| Orders | 4,376 | 4,376 |
-| Campaigns | 468 | 468 |
-| Business Report ASINs / units | 14,444 / 13,312 | 14,444 / 13,312 |
+| Spend | £27,997.79 | £27,997.79 |
+| Attributed sales | £97,530.99 | £97,530.99 |
+| Orders | 4,595 | 4,595 |
+| Campaigns | 470 | 470 |
+| Business Report ASINs / units | 14,665 / 13,959 | 14,665 / 13,959 |
+
+On the 2026-10-21 snapshot (2026-09-01 → 2026-10-14). Both columns move together on every
+re-extract — what is being proven is that they agree, not the particular figures.
 
 Duplicate-spend prevention is proven, not assumed: `(date, ad_id)` is unique over the window
-(516,582 rows = 516,582 distinct), and both dimension keys are unique
+(516,582 rows = 516,582 distinct, measured on the 2026-09-01 → 2026-10-12 window), and both
+dimension keys are unique
 (`campaigns.campaign_id` 5,375/5,375, `ad_groups.ad_group_id` 15,020/15,020), so no join can
 multiply spend.
+
+## Deployment (`11_Indirect_Sales_App`)
+
+Published to the Vercel project `indirect-sales-analysis` (`prj_mKwiJk5Ui0yJRaPdeCkjFkNBjecG`,
+team `apiramedigit-labs-projects`, account `apiramedigit@gmail.com`, **Hobby** plan).
+
+| | |
+|---|---|
+| Production | <https://indirect-sales-analysis.vercel.app/> — `/` serves the dashboard itself, so `/#overview` opens it directly |
+| Build step | `cp 10_Indirect_Sales/indirect-sales-analysis.html` over **both** `public/index.html` and `public/dashboard.html`, so `/` and `/dashboard` are the same verified file |
+| Protection | Vercel Authentication, `ssoProtection.deploymentType = "all"` (21 Oct 2026) |
+
+**The project's Root Directory is `11_Indirect_Sales_App`, so `vercel deploy` must run from the
+directory ABOVE it.** Run inside `11_Indirect_Sales_App/` it fails with *Root Directory
+"11_Indirect_Sales_App" does not exist* — the CLI uploads the cwd and then looks for that folder
+inside it. Deploy from the repository root, or from a staging directory holding `.vercel/` beside
+an `11_Indirect_Sales_App/` copy.
+
+**Why `deploymentType: "all"` matters.** It was `all_except_custom_domains` ("Standard
+Protection"), which exempts project domains: the generated production URL was protected but
+`indirect-sales-analysis.vercel.app` served the whole dashboard — commercial advertising data — to
+anonymous requests. `"all"` closes that. Verify with an unauthenticated request, which must be a
+302 to `vercel.com/sso-api`, not a 200.
+
+On Hobby this means **only the owner account can open it** — a Hobby team takes no members. For
+anyone else the choices are the automation bypass token (a secret link, so shared deliberately and
+never published) or a Pro upgrade, which also unlocks Password Protection and shareable links.
+Authenticated checks from the CLI use `vercel curl <url>`; plain `curl` sees only the login
+redirect.
 
 ## Not done
 

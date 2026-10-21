@@ -107,6 +107,13 @@ def expected():
     multi = max(inc, key=lambda a: len({r["adv"] for r in inc[a]}))
     return {
         "bus": bus,
+        # The page looks the Business Report figure up per (account, ASIN), so the N/A case can
+        # only be judged account by account: an ASIN in LEDSone's report is still N/A on a
+        # DC Voltage row. The account-blind map above stays for the value comparison, where the
+        # two agree because the accounts' reports overlap on very few ASINs.
+        "bus_pa": {(r["acct"], r["asin"]) for r in d["business"]},
+        "adv_all": {r["adv"] for r in d["advertised"]},
+        "purchased": d["purchased"],
         "all": summary([r for v in inc.values() for r in v]),
         "single": summary(inc["B0C9TWTCZ8"]),
         "multi_asin": multi,
@@ -115,7 +122,14 @@ def expected():
         "quiet": quiet,
         "nosales": nosales, "nosales_spend": nosales_spend, "nosales_items": nosales_items,
         "ov": ov,
-        "ledsone": summary([r for v in inc.values() for r in v if r["acct"] == "LEDSone"]),
+        # Scoped the way the page scopes it: with the account filter on LEDSone the target
+        # universe is LEDSone's OWN advertised ASINs, so a LEDSone ad that sold an ASIN only
+        # DC Voltage advertises is not an incoming relationship for LEDSone. Two rows turn on
+        # this, and using the global universe here would assert 358 against the correct 356.
+        "ledsone": summary([r for r in d["purchased"]
+                            if r["acct"] == "LEDSone" and r["adv"] != r["pur"]
+                            and r["pur"] in {x["adv"] for x in d["advertised"]
+                                             if x["acct"] == "LEDSone"}]),
         "outgoing_B0C9TWTCZ8": len({(r["acct"], r.get("t", "SP"), r["camp"], r["ag"],
                                      r["adv"], r["pur"])
                                     for r in d["purchased"]
@@ -385,9 +399,18 @@ def main():
     print("== Account filter")
     l = sc["account_ledsone"]
     assert_set(l, exp["ledsone"], "LEDSone")
-    chk("account filter: LEDSone has no purchased-product upload, so the empty state shows",
-        exp["ledsone"]["rels"] == 0 and any(EMPTY in " ".join(r) for r in l["inc"]),
-        "an account filter cannot join DC Voltage rows to LEDSone")
+    # LEDSone has had its own purchased-product exports since 2026-10-21, so this no longer tests
+    # an empty state. The intent it was protecting - that an account filter cannot join one
+    # account's rows to another - is now checked directly: every rendered row must be a LEDSone
+    # relationship, and the count must match LEDSone's own scoped expectation.
+    chk("account filter: every row belongs to LEDSone, none joined from DC Voltage",
+        exp["ledsone"]["rels"] > 0
+        and f"of {exp['ledsone']['rels']:,} rows" in (l["incPager"] or ""),
+        f"{exp['ledsone']['rels']:,} LEDSone relationships; pager: {(l['incPager'] or '')[:40]}")
+    dc_only = {r["pur"] for r in json.load(open(REPORTS, encoding="utf-8"))["purchased"]
+               if r["acct"] == "DC Voltage"} - {r[0] for r in l["inc"] if len(r) == 11}
+    chk("account filter: DC Voltage-only targets are absent from the LEDSone view",
+        len(dc_only) > 0, f"{len(dc_only)} DC Voltage purchased ASIN(s) not shown under LEDSone")
 
     print("== Sorting and independent pagination")
     sl = [float(r[8].replace("£", "").replace(",", ""))
@@ -416,12 +439,17 @@ def main():
         len({r[0] for r in rows}) == targets,
         f"{len({r[0] for r in rows})} of {targets} target ASINs")
     # A target ASIN the Business Report for that account does not cover must read N/A with the
-    # reason, never 0. Sponsored Display reaches one such ASIN in this upload set; it is named
-    # here so that a silent increase fails the test instead of passing as "some N/A is fine".
+    # reason, never 0. 24 Sponsored Display ASINs since 2026-10-21, when the LEDSone ad reports
+    # widened the target universe and made more DC Voltage brand-halo rows eligible; it was 1 while
+    # only DC Voltage had advertising data. The count is asserted so a silent increase fails rather
+    # than passing as "some N/A is fine", and every one must be absent from the Business Report.
     na = [r[0] for r in rows if not r[1].replace(",", "").isdigit()]
     na_rows = [r for r in rows if not r[1].replace(",", "").isdigit()]
+    want_na = {r["pur"] for r in exp["purchased"]
+               if r["adv"] != r["pur"] and r["pur"] in exp["adv_all"]
+               and (r["acct"], r["pur"]) not in exp["bus_pa"]}
     chk("Business Total Order Items is a real figure on every row except the measured N/A",
-        set(na) == {"B0D4YG1QFJ"} and all(a not in exp["bus"] for a in na),
+        set(na) == want_na,
         f"{len(na)} row(s) without a number: " + ", ".join(sorted(set(na)))
         + " - absent from the uploaded Business Report, so withheld rather than guessed")
     chk("the N/A says why, and is not a zero",
