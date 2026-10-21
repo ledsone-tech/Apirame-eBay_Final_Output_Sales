@@ -243,7 +243,6 @@ ol.wf li b{font-weight:650}
           <select id="uAcct2" style="width:100%"></select>
           <div style="font-size:13px;font-weight:600;margin:10px 0 5px">Portfolio owner</div>
           <select id="uOwner" style="width:100%"></select>
-          <p class="note" id="uOwnerNote" style="margin:5px 0 0;font-size:12px"></p>
           <div style="font-size:13px;font-weight:600;margin:10px 0 5px">Category</div>
           <select id="uCat" style="width:100%"></select>
           <div style="font-size:13px;font-weight:600;margin:10px 0 5px">Advertising Type</div>
@@ -1529,26 +1528,6 @@ function upFill(){
     }
     fillSelect($("#uOwner"), olist.map(function(o){
       return [o, o+" ("+num(Object.keys(oc[o]).length)+")"] }), UP.owner||"all", "All owners");
-    var om=OWN && OWN.meta;
-    var unowned=0, seen={};
-    (RP.advertised||[]).forEach(function(r){
-      if(seen[r.adv]) return; seen[r.adv]=1;
-      if(!upOwnerOf(r.adv)) unowned++;
-    });
-    $("#uOwnerNote").innerHTML = om
-      ? "From <strong>"+esc(om.tab)+"</strong> ("+num(om.owners)+" owners, "+num(om.asins)+
-        " ASINs), read "+esc((om.generated_at||"").slice(0,10))+". "+num(unowned)+
-        " advertised ASIN(s) here are not on that sheet and are excluded by an owner filter."+
-        /* Say that the picker is narrower than the sheet, so a missing name reads as a deliberate
-           restriction rather than as an owner the import failed to find. */
-        (OWN_ONLY? " Only <strong>"+esc(OWN_ONLY)+"</strong> is selectable here; the sheet's other "+
-          num(Math.max(0,(om.owners||0)-1))+" owners are still read, and their ASINs are excluded "+
-          "by this filter rather than counted as hers." : "")+
-        ((om.flags&&om.flags.length)? " <span title=\""+esc(om.flags.map(function(f){
-            return (f.names? f.names.join(" / ")+": " : "")+(f.issue||"") }).join(" | "))+
-          "\" style=\"border-bottom:1px dotted var(--line);cursor:help\">"+om.flags.length+
-          " naming flag(s)</span> &ndash; names are kept exactly as the sheet spells them." : "")
-      : "No owner sheet is loaded, so this filter is unavailable.";
   }
   var p=upSplit("purchased").inc;
   fillSelect($("#uCamp"), Array.from(new Set(p.map(function(r){return r.camp}).filter(Boolean))).sort().map(function(c){return [c,c]}), UP.camp, "All campaigns");

@@ -129,8 +129,10 @@ HARNESS = r"""
 
   try{
     /* The page's script is an IIFE, so OWN is deliberately not reachable from here. What the sheet
-       produced is read through the UI it drives, and the injection itself is checked on the file. */
-    o.note=txt(q("#uOwnerNote"));
+       produced is read through the UI it drives, and the injection itself is checked on the file.
+       The owner note was removed on the owner's instruction (21 Oct 2026), so its absence is now
+       part of what this test holds in place. */
+    o.hasNote=!!q("#uOwnerNote");
 
     /* ---- the picker ---- */
     var sel=q("#uOwner");
@@ -205,8 +207,6 @@ def main():
         e = oa.get(r["adv"])
         if e:
             per_owner[e[0]].add(r["adv"])
-    adv_asins = {r["adv"] for r in rep["advertised"]}
-    unowned = sum(1 for a in adv_asins if a not in oa)
 
     html = open(PAGE, encoding="utf-8").read().replace("</body>", HARNESS + "</body>")
     r = chrome(html, "PO", "isa_own_")
@@ -227,13 +227,13 @@ def main():
     missing = [a for a in sample if '"%s":' % a not in page]
     chk("the ASIN assignment itself is in the built file", not missing,
         "%s of %s sampled ASINs absent" % (len(missing), len(sample)))
-    chk("every ASIN survives the build, by the page's own count",
-        format(len(oa), ",") in (r.get("note") or ""),
-        "note reports %s" % format(len(oa), ","))
-    chk("every owner survives the build", "%s owners" % own["meta"]["owners"] in (r.get("note") or ""),
+    # The page no longer states these counts, so they are read from the injected sheet meta itself.
+    chk("every ASIN survives the build, by the injected sheet's own count",
+        '"asins":%s' % len(oa) in page, "sheet meta should say %s" % format(len(oa), ","))
+    chk("every owner survives the build", '"owners":%s' % own["meta"]["owners"] in page,
         "%s owners" % own["meta"]["owners"])
     chk("the naming flags are carried, not dropped",
-        "%s naming flag" % len(own["meta"]["flags"]) in (r.get("note") or ""),
+        page.count('"issue":') >= len(own["meta"]["flags"]),
         "%s flag(s) expected" % len(own["meta"]["flags"]))
 
     print("== 2. the picker offers only ONLY_OWNER, by the 21 Oct 2026 decision")
@@ -248,9 +248,6 @@ def main():
            and money(t.split("(")[-1]) != len(per_owner[v])]
     chk("the name carries its true advertised-ASIN count", not bad,
         "mismatched: %s" % (bad[:3] or "none"))
-    note = r.get("note") or ""
-    chk("the note says the picker is narrower than the sheet, not that names are missing",
-        ONLY_OWNER in note and "selectable" in note, note[-130:])
 
     print("== 3. the sheet's near-identical names are kept apart in the import")
     # They are no longer offered in the picker, so the guarantee that matters is in the data: each
@@ -262,12 +259,12 @@ def main():
             "%s: %s ASINs, %s: %s ASINs" % (a, ca, b, cb))
         chk("neither of them can be selected here", a not in offered and b not in offered)
 
-    print("== 4. the note states the coverage honestly")
-    note = r.get("note") or ""
-    chk("it names the cycle tab", own["meta"]["tab"] in note, note[:60])
-    chk("it reports the unowned advertised ASINs rather than hiding them",
-        format(unowned, ",") in note, "expected %s" % format(unowned, ","))
-    chk("it does not claim the sheet is missing", "No owner sheet is loaded" not in note)
+    print("== 4. the owner note is gone, by the 21 Oct 2026 instruction")
+    chk("the note element is not rendered under the picker", r.get("hasNote") is False,
+        "hasNote=%s" % r.get("hasNote"))
+    chk("none of its text is left in the built page",
+        not [s for s in ("naming flag", "is selectable here", "excluded by an owner filter",
+                         "No owner sheet is loaded") if s in page])
 
     print("== 5. selecting an owner narrows ASIN Analysis to exactly their ASINs")
     pick = r.get("picked")
